@@ -1,284 +1,495 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Waste Classification | Waste Helper</title>
-
+    
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#15803d">
+    <link rel="stylesheet" href="/static/css/modern-theme.css">
     <style>
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            margin: 0;
-            font-family: Arial, sans-serif;
-            background: #f4f8f4;
-            color: #26352b;
-        }
-
-        header {
-            background: #176b45;
-            color: white;
-            padding: 25px;
-            text-align: center;
-        }
-
-        nav {
-    background: linear-gradient(135deg, #052e16, #14532d, #064e3b);
-    padding: 18px 12px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    box-shadow: 0 5px 20px rgba(0,0,0,0.25);
-    border-bottom: 2px solid #22c55e;
-}
-
-nav a {
-    color: #dcfce7;
-    text-decoration: none;
-    font-weight: bold;
-    font-size: 14px;
-    padding: 11px 17px;
-    border: 1px solid transparent;
-    border-radius: 30px;
-    transition: all 0.3s ease;
-}
-
-nav a:hover {
-    color: #052e16;
-    background: #86efac;
-    border-color: #4ade80;
-    transform: translateY(-3px);
-    box-shadow: 0 0 15px rgba(74,222,128,0.6);
-}
-
-nav a.active:not(.request-button) {
-    color: #052e16;
-    background: linear-gradient(135deg, #86efac, #22c55e);
-    border: 1px solid #bbf7d0;
-    box-shadow: 0 0 12px #22c55e, 0 0 25px rgba(34,197,94,0.5);
-}
-
-nav a.request-button {
-    background: #facc15;
-    color: #422006;
-    border: 1px solid #fef08a;
-}
-
-nav a.request-button:hover,
-nav a.request-button.active {
-    background: #fde047;
-    color: #422006;
-    box-shadow: 0 0 18px rgba(250,204,21,0.7);
-}
-        .container {
-            max-width: 900px;
-            margin: auto;
-            padding: 25px 18px;
-        }
-
-        .intro {
-            text-align: center;
+        .search-container {
+            background: white;
+            border-radius: var(--radius);
+            padding: 30px;
+            box-shadow: var(--shadow-sm);
+            border: 1px solid #e2e8f0;
             margin-bottom: 25px;
         }
 
-        .search-box {
-            background: white;
-            padding: 25px;
-            border-radius: 12px;
-            box-shadow: 0 3px 12px rgba(0,0,0,0.08);
-            text-align: center;
+        .search-input-wrapper {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 15px;
+            margin-bottom: 20px;
         }
 
-        input {
-            width: 75%;
-            padding: 13px;
-            border: 1px solid #aaa;
-            border-radius: 6px;
+        .search-input-wrapper input {
+            flex: 1;
+            padding: 14px 18px;
             font-size: 16px;
+            border: 2px solid #cbd5e1;
+            border-radius: 10px;
+            outline: none;
+            transition: border-color 0.2s ease;
         }
 
-        button {
-            padding: 13px 20px;
-            background: #176b45;
-            color: white;
-            border: none;
-            border-radius: 6px;
+        .search-input-wrapper input:focus {
+            border-color: var(--primary);
+        }
+
+        .quick-chips {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .quick-chip {
+            background: #f1f5f9;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 500;
             cursor: pointer;
-            font-size: 16px;
-            margin-top: 10px;
+            transition: all 0.2s ease;
         }
 
-        button:hover {
-            background: #104d32;
+        .quick-chip:hover {
+            background: #dcfce7;
+            color: #166534;
+            border-color: #86efac;
         }
 
-        .result {
+        .result-card {
             display: none;
             background: white;
-            margin-top: 25px;
+            border-radius: var(--radius);
             padding: 25px;
-            border-radius: 12px;
-            box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+            box-shadow: var(--shadow-md);
+            border: 2px solid var(--primary);
+            animation: fadeIn 0.3s ease;
         }
 
-        .result h2 {
-            color: #176b45;
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
         }
 
-        footer {
-            background: #104d32;
-            color: white;
-            text-align: center;
-            padding: 18px;
-            margin-top: 35px;
+        .result-header {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            margin-bottom: 15px;
         }
 
-        @media (max-width: 600px) {
-            input {
-                width: 100%;
-            }
-
-            nav a {
-                display: inline-block;
-                margin: 7px;
-            }
+        .result-icon {
+            font-size: 36px;
         }
+
+        .result-title {
+            font-size: 24px;
+            color: #1f2937;
+            font-weight: 700;
+        }
+
+        .category-badge {
+            display: inline-block;
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 13.5px;
+            font-weight: 700;
+            margin-top: 4px;
+        }
+
+        .cat-wet { background: #dcfce7; color: #166534; }
+        .cat-dry { background: #dbeafe; color: #1e40af; }
+        .cat-haz { background: #fee2e2; color: #991b1b; }
+        .cat-non { background: #f3f4f6; color: #374151; }
     </style>
 </head>
-
 <body>
 
-<header>
-    <h1>Waste Classification</h1>
-    <p>Identify waste and learn how to dispose of it responsibly</p>
-</header>
+    <header class="app-header">
+        <a href="/" class="brand-wrapper">
+            <span class="brand-icon">♻️</span>
+            <div>
+                <div class="brand-title" data-i18n="app_title">Waste Segregation & Collection Helper</div>
+                <div class="brand-subtitle" data-i18n="app_subtitle">Building a cleaner, greener community together</div>
+            </div>
+        </a>
 
-<nav>
-    <a href="/" class="{{ 'active' if request.path == '/' else '' }}">Home</a>
-    <a href="/awareness" class="{{ 'active' if request.path == '/awareness' else '' }}">Awareness</a>
-    <a href="/classification" class="{{ 'active' if request.path == '/classification' else '' }}">Classification</a>
-    <a href="/schedules" class="{{ 'active' if request.path == '/schedules' else '' }}">Collection Schedules</a>
-    <a href="/request" class="request-button {{ 'active' if request.path == '/request' else '' }}">♻ Send Collection Request</a>
-    <a href="/user-login" class="{{ 'active' if request.path == '/user-login' else '' }}">User Login</a>
-    <a href="/register" class="{{ 'active' if request.path == '/register' else '' }}">Register</a>
-</nav>
+        <div class="header-controls">
+            <div class="lang-switcher">
+                <button class="lang-btn active" data-lang="en" onclick="setLanguage('en')">EN</button>
+                <button class="lang-btn" data-lang="hi" onclick="setLanguage('hi')">हिंदी</button>
+                <button class="lang-btn" data-lang="kn" onclick="setLanguage('kn')">ಕನ್ನಡ</button>
+            </div>
+            <div id="network-status-container"></div>
+        </div>
+    </header>
 
-<div class="container">
+    <nav class="main-nav">
+        <a href="/" data-i18n="nav_home">Home</a>
+        <a href="/awareness" data-i18n="nav_awareness">Awareness</a>
+        <a href="/classification" class="active" data-i18n="nav_classification">Classification</a>
+        <a href="/schedules" data-i18n="nav_schedules">Schedules</a>
+        <a href="/request" class="request-cta" data-i18n="nav_request">♻ Request Collection</a>
+        
+        {% if is_user_logged_in %}
+            <a href="/user-dashboard" data-i18n="nav_dashboard">My Dashboard</a>
+            <a href="/user-logout" data-i18n="nav_logout">Logout</a>
+        {% else %}
+            <a href="/user-login" data-i18n="nav_login">Login</a>
+            <a href="/register" data-i18n="nav_register">Register</a>
+        {% endif %}
+    </nav>
 
-    <section class="intro">
-        <h2>Search Your Waste Item</h2>
-        <p>
-            Enter the name of a waste item to find its category
-            and recommended disposal method.
-        </p>
-        <p style="color: #176b45; font-size: 14px;">
-        Note: Please search for only one waste item at a time.
-        </p>
-    </section>
+    <main class="page-container">
+        <div class="search-container">
+            <h2 data-i18n="class_search_title" style="color: var(--primary);">Instant Waste Item Classifier</h2>
+            <p data-i18n="class_search_subtitle" style="color: var(--text-muted); font-size: 14.5px;">
+                Type any waste item name to view instant disposal instructions (works 100% offline!)
+            </p>
 
-    <section class="search-box">
-        <input
-            type="text"
-            id="wasteInput"
-            placeholder="Example: Banana peel, Plastic bottle, Battery"
-        >
+            <div class="search-input-wrapper">
+                <input type="text" id="wasteInput" placeholder="E.g., Banana peel, battery, milk pouch, cardboard..." data-i18n="search_placeholder" autocomplete="off">
+                <button type="button" id="voiceSearchBtn" class="btn-secondary" style="padding: 12px 16px; font-size: 16px;" title="Voice search item" onclick="startVoiceSearch()">🎙️ Voice</button>
+                <button type="button" class="btn-secondary" style="padding: 12px 16px; font-size: 14px;" onclick="document.getElementById('wastePhotoInput').click()">📸 Photo Scan</button>
+                <input type="file" id="wastePhotoInput" accept="image/*" style="display: none;" onchange="handlePhotoUpload(this)">
+                <button class="btn-primary" onclick="classifyWasteItem()" data-i18n="btn_classify">Identify & Classify</button>
+            </div>
 
-        <br>
+            <div id="photoPreviewContainer" style="display: none; align-items: center; gap: 12px; background: #f0fdf4; border: 1px dashed #86efac; padding: 12px; border-radius: 8px; margin-bottom: 15px;">
+                <img id="photoPreviewImg" src="" alt="Scanned Waste Preview" style="width: 50px; height: 50px; object-fit: cover; border-radius: 6px;">
+                <div style="font-size: 13.5px; color: #166534;">
+                    Scanned image: <strong id="scannedPhotoName">photo.jpg</strong>
+                    <div id="photoScanStatus" style="font-size: 12px; color: #4b5563;">Visual waste classifier matching...</div>
+                </div>
+            </div>
 
-        <button onclick="classifyWaste()">Classify Waste</button>
-    </section>
+            <div class="quick-chips">
+                <span style="font-size: 13px; color: var(--text-muted); align-self: center;">Quick Picks:</span>
+                <button class="quick-chip" onclick="setAndSearch('banana peel')">🍌 Banana Peel</button>
+                <button class="quick-chip" onclick="setAndSearch('plastic bottle')">🧴 Plastic Bottle</button>
+                <button class="quick-chip" onclick="setAndSearch('battery')">🔋 Used Battery</button>
+                <button class="quick-chip" onclick="setAndSearch('cardboard')">📦 Cardboard Box</button>
+                <button class="quick-chip" onclick="setAndSearch('paint')">🎨 Paint Can</button>
+                <button class="quick-chip" onclick="setAndSearch('thermocol')">⬜ Thermocol</button>
+                <button class="quick-chip" onclick="setAndSearch('milk packet')">🥛 Milk Packet</button>
+                <button class="quick-chip" onclick="setAndSearch('tea leaves')">☕ Tea Leaves</button>
+            </div>
+        </div>
 
-    <section class="result" id="result">
-        <h2 id="itemName"></h2>
-        <p><strong>Category:</strong> <span id="category"></span></p>
-        <p><strong>Disposal Instructions:</strong></p>
-        <p id="instructions"></p>
-    </section>
+        <!-- Result Card -->
+        <div id="resultCard" class="result-card">
+            <div class="result-header">
+                <span id="resultIcon" class="result-icon">🌱</span>
+                <div>
+                    <div id="resultTitle" class="result-title">Item Name</div>
+                    <span id="resultBadge" class="category-badge cat-wet">Category Name</span>
+                </div>
+            </div>
 
-</div>
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 16px; border-radius: 8px; margin-bottom: 15px;">
+                <h4 style="color: #334155; margin-bottom: 6px;" data-i18n="result_instructions">Disposal Instructions:</h4>
+                <p id="resultInstructions" style="color: #475569; font-size: 15px; margin: 0; line-height: 1.5;"></p>
+            </div>
 
-<footer>
-    Waste Segregation Awareness and Collection Helper | 2026–27
-</footer>
+            <div style="display: flex; gap: 15px; flex-wrap: wrap;">
+                <div style="flex: 1; min-width: 200px; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 12px; border-radius: 8px;">
+                    <strong style="color: #166534; font-size: 13px;" data-i18n="result_timing">Standard Pickup Day:</strong>
+                    <div id="resultTiming" style="font-size: 14px; color: #14532d; font-weight: 600; margin-top: 3px;">
+                        Monday, Wednesday, Friday
+                    </div>
+                </div>
 
-<script>
-    function classifyWaste() {
-        const item = document.getElementById("wasteInput")
-            .value.trim().toLowerCase();
+                <div style="align-self: center;">
+                    <a href="/request" class="btn-primary" style="padding: 10px 18px; font-size: 14px;" data-i18n="nav_request">
+                        Schedule Collection Pickup
+                    </a>
+                </div>
+            </div>
+        </div>
+    </main>
 
-        const wasteData = {
-            "banana peel": {
-                category: "Biodegradable Waste",
-                instructions: "Place in the wet waste or compost bin."
-            },
-            "vegetable waste": {
-                category: "Biodegradable Waste",
-                instructions: "Compost suitable vegetable waste."
-            },
-            "paper": {
-                category: "Recyclable Waste",
-                instructions: "Keep clean and dry, then send for recycling."
-            },
-            "cardboard": {
-                category: "Recyclable Waste",
-                instructions: "Keep dry and place in the recyclable waste stream."
-            },
-            "plastic bottle": {
-                category: "Recyclable Waste",
-                instructions: "Empty and clean it. Follow local plastic recycling guidelines."
-            },
-            "battery": {
-                category: "Hazardous Waste",
-                instructions: "Do not mix with household waste. Give it to an authorised battery collection point."
-            },
-            "paint": {
-                category: "Hazardous Waste",
-                instructions: "Keep in a sealed container and use an authorised hazardous waste collection facility."
-            },
-            "thermocol": {
-                category: "Non-Recyclable Waste",
-                instructions: "Check whether a local facility accepts it. Otherwise follow municipal disposal instructions."
-            }
+    <footer class="app-footer">
+        <p><span data-i18n="footer_text">Waste Segregation Awareness and Community Collection Helper</span> | {{ current_year }}</p>
+    </footer>
+
+    <!-- Offline Knowledge Dictionary -->
+    <script>
+        const OFFLINE_DATABASE = {
+            "banana peel": { cat: "Wet Waste (Biodegradable)", icon: "🍌", badge: "cat-wet", days: "Monday, Wednesday, Friday (7:00 AM - 9:00 AM)", instr: "Place in green wet waste bin. Great for home compost pits." },
+            "vegetable waste": { cat: "Wet Waste (Biodegradable)", icon: "🥕", badge: "cat-wet", days: "Monday, Wednesday, Friday (7:00 AM - 9:00 AM)", instr: "Separate out all non-veg and plastic wraps. Compost directly." },
+            "fruit peels": { cat: "Wet Waste (Biodegradable)", icon: "🍎", badge: "cat-wet", days: "Monday, Wednesday, Friday (7:00 AM - 9:00 AM)", instr: "Compost or dispose of in wet bin." },
+            "leftover food": { cat: "Wet Waste (Biodegradable)", icon: "🍲", badge: "cat-wet", days: "Monday, Wednesday, Friday (7:00 AM - 9:00 AM)", instr: "Drain liquids and dispose in wet waste." },
+            "tea leaves": { cat: "Wet Waste (Biodegradable)", icon: "☕", badge: "cat-wet", days: "Monday, Wednesday, Friday (7:00 AM - 9:00 AM)", instr: "Rinse milk/sugar off if possible and add to plant soil or wet bin." },
+            "egg shell": { cat: "Wet Waste (Biodegradable)", icon: "🥚", badge: "cat-wet", days: "Monday, Wednesday, Friday (7:00 AM - 9:00 AM)", instr: "Crush and mix into compost; provides excellent calcium." },
+            
+            "plastic bottle": { cat: "Dry Waste (Recyclable)", icon: "🧴", badge: "cat-dry", days: "Tuesday & Saturday (9:00 AM - 11:00 AM)", instr: "Empty contents, rinse clean, crush bottle to save space, and place in blue bin." },
+            "cardboard": { cat: "Dry Waste (Recyclable)", icon: "📦", badge: "cat-dry", days: "Tuesday & Saturday (9:00 AM - 11:00 AM)", instr: "Flatten cardboard boxes and keep dry." },
+            "paper": { cat: "Dry Waste (Recyclable)", icon: "📄", badge: "cat-dry", days: "Tuesday & Saturday (9:00 AM - 11:00 AM)", instr: "Do not wet. Stack newspapers, notebooks, and clean paper neatly." },
+            "milk packet": { cat: "Dry Waste (Recyclable)", icon: "🥛", badge: "cat-dry", days: "Tuesday & Saturday (9:00 AM - 11:00 AM)", instr: "Cut open, wash thoroughly with water, dry on clothesline, and send for recycling." },
+            "glass bottle": { cat: "Dry Waste (Recyclable)", icon: "🍾", badge: "cat-dry", days: "Tuesday & Saturday (9:00 AM - 11:00 AM)", instr: "Rinse and place in blue dry recyclables bin without breaking." },
+            "tin can": { cat: "Dry Waste (Recyclable)", icon: "🥫", badge: "cat-dry", days: "Tuesday & Saturday (9:00 AM - 11:00 AM)", instr: "Rinse food residues, dry, and place with recyclables." },
+            
+            "battery": { cat: "Hazardous Waste", icon: "🔋", badge: "cat-haz", days: "Thursday (10:00 AM - 12:00 PM)", instr: "Never discard into general trash. Keep in a dry plastic box and hand over on Thursdays." },
+            "computer": { cat: "Hazardous Waste (E-Waste)", icon: "💻", badge: "cat-haz", days: "Thursday (10:00 AM - 12:00 PM)", instr: "Back up and wipe personal data. Keep components intact without smashing screens and hand over to authorized e-waste / hazardous collection on Thursdays." },
+            "laptop": { cat: "Hazardous Waste (E-Waste)", icon: "💻", badge: "cat-haz", days: "Thursday (10:00 AM - 12:00 PM)", instr: "Back up and wipe personal data. Keep battery and screen intact and hand over on Thursday hazardous / e-waste collection." },
+            "mobile": { cat: "Hazardous Waste (E-Waste)", icon: "📱", badge: "cat-haz", days: "Thursday (10:00 AM - 12:00 PM)", instr: "Factory-reset personal data and hand over intact on Thursday e-waste / hazardous collection." },
+            "charger": { cat: "Hazardous Waste (E-Waste)", icon: "🔌", badge: "cat-haz", days: "Thursday (10:00 AM - 12:00 PM)", instr: "Do not discard cables/adapters in regular trash. Hand over on Thursday e-waste collection." },
+            "clothes": { cat: "Dry Waste (Recyclable Textile)", icon: "👕", badge: "cat-dry", days: "Tuesday & Saturday (9:00 AM - 11:00 AM)", instr: "Donate wearable clothes first; place clean, dry unusable textiles in the blue dry bin." },
+            "paint": { cat: "Hazardous Waste", icon: "🎨", badge: "cat-haz", days: "Thursday (10:00 AM - 12:00 PM)", instr: "Keep lid tightly closed. Deliver to municipal hazardous collection point." },
+            "bulb": { cat: "Hazardous Waste", icon: "💡", badge: "cat-haz", days: "Thursday (10:00 AM - 12:00 PM)", instr: "Wrap in bubble wrap or cardboard sleeve to prevent mercury exposure." },
+            "medicines": { cat: "Hazardous Waste", icon: "💊", badge: "cat-haz", days: "Thursday (10:00 AM - 12:00 PM)", instr: "Expired pills and syrups should be handed over on hazardous collection days." },
+            
+            "thermocol": { cat: "Non-Recyclable Waste", icon: "⬜", badge: "cat-non", days: "Check municipal schedule", instr: "Expanded polystyrene cannot be recycled mechanically in most towns. Wrap securely." },
+            "diaper": { cat: "Sanitary / Non-Recyclable", icon: "🧷", badge: "cat-non", days: "Daily sanitary collection", instr: "Roll tightly, wrap inside newspaper, mark with a red 'X', and hand over separately." }
         };
 
-        const result = document.getElementById("result");
-
-        if (item === "") {
-            alert("Please enter a waste item.");
-            result.style.display = "none";
-            return;
+        function setAndSearch(query) {
+            document.getElementById('wasteInput').value = query;
+            classifyWasteItem();
         }
 
-        if (wasteData[item]) {
-            document.getElementById("itemName").textContent =
-                item.charAt(0).toUpperCase() + item.slice(1);
-
-            document.getElementById("category").textContent =
-                wasteData[item].category;
-
-            document.getElementById("instructions").textContent =
-                wasteData[item].instructions;
-
-            result.style.display = "block";
-        } else {
-            document.getElementById("itemName").textContent = "Item Not Found";
-
-            document.getElementById("category").textContent =
-                "Not available in our sample database";
-
-            document.getElementById("instructions").textContent =
-                "Please check the item name or consult your local municipal waste guidelines.";
-
-            result.style.display = "block";
+        function findOfflineMatch(input) {
+            if (OFFLINE_DATABASE[input]) return OFFLINE_DATABASE[input];
+            for (const key of Object.keys(OFFLINE_DATABASE)) {
+                const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                const wordRegex = new RegExp(`\\b${escaped}s?\\b`, 'i');
+                if (wordRegex.test(input)) {
+                    return OFFLINE_DATABASE[key];
+                }
+            }
+            return null;
         }
-    }
-</script>
 
+        function renderClassificationCard(title, icon, badgeClass, category, instructions, timing) {
+            const card = document.getElementById('resultCard');
+            document.getElementById('resultTitle').textContent = title;
+            document.getElementById('resultIcon').textContent = icon || '♻️';
+            const badge = document.getElementById('resultBadge');
+            badge.className = 'category-badge ' + (badgeClass || 'cat-dry');
+            badge.textContent = category;
+            document.getElementById('resultInstructions').textContent = instructions;
+            document.getElementById('resultTiming').textContent = timing;
+            card.style.display = 'block';
+        }
+
+        function classifyWasteItem() {
+            const rawInput = document.getElementById('wasteInput').value.trim();
+            const input = rawInput.toLowerCase();
+            if (!input) {
+                alert('Please enter an item name.');
+                return;
+            }
+
+            const curLang = localStorage.getItem('waste_helper_lang') || 'en';
+            const displayTitle = rawInput.charAt(0).toUpperCase() + rawInput.slice(1);
+
+            // Consult strong server AI classifier first when online; gracefully fall back to offline engine
+            fetch(`/api/search?q=${encodeURIComponent(rawInput)}&lang=${encodeURIComponent(curLang)}&provider=auto`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.found) {
+                        renderClassificationCard(
+                            data.item || displayTitle,
+                            data.icon || '♻️',
+                            data.badge_class || 'cat-dry',
+                            data.category,
+                            data.instructions,
+                            data.days
+                        );
+                    } else {
+                        const match = findOfflineMatch(input);
+                        if (match) {
+                            renderClassificationCard(displayTitle, match.icon, match.badge, match.cat, match.instr, match.days);
+                        } else {
+                            renderClassificationCard(
+                                displayTitle,
+                                '🤖',
+                                'cat-non',
+                                'Input Check Required',
+                                data.instructions || 'Please enter a valid waste item name or ask EcoBot AI at the bottom-right!',
+                                data.days || 'Refer to Weekly Schedule'
+                            );
+                        }
+                    }
+                })
+                .catch(() => {
+                    const match = findOfflineMatch(input);
+                    if (match) {
+                        renderClassificationCard(displayTitle, match.icon, match.badge, match.cat, match.instr, match.days);
+                    } else if (window.ecoBotWidget && typeof window.ecoBotWidget.classifyOffline === 'function') {
+                        const localRes = window.ecoBotWidget.classifyOffline(rawInput);
+                        renderClassificationCard(displayTitle, localRes.icon, localRes.badge, localRes.category, localRes.instructions, localRes.days);
+                    } else {
+                        renderClassificationCard(
+                            displayTitle,
+                            '🔎',
+                            'cat-non',
+                            'Offline Material Check',
+                            'Organic/Food → Green Wet Bin (Mon/Wed/Fri). Clean Plastic/Paper/Metal/Glass/Cloth → Blue Dry Bin (Tue/Sat). Electronics/Batteries/Chemicals → Hazardous (Thu). Soiled/Ceramic/Sanitary → Non-Recyclable.',
+                            'Based on Material Type'
+                        );
+                    }
+                });
+        }
+
+        // Voice input for classification
+        function startVoiceSearch() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                alert("Speech recognition is not supported in this browser.");
+                return;
+            }
+            const recognition = new SpeechRecognition();
+            const curLang = localStorage.getItem('waste_helper_lang') || 'en';
+            const langCodes = { en: 'en-IN', hi: 'hi-IN', kn: 'kn-IN' };
+            recognition.lang = langCodes[curLang] || 'en-IN';
+
+            const btn = document.getElementById('voiceSearchBtn');
+            btn.textContent = '🔴 Listening...';
+            btn.style.background = '#fee2e2';
+
+            recognition.onresult = function(event) {
+                const transcript = event.results[0][0].transcript;
+                document.getElementById('wasteInput').value = transcript;
+                classifyWasteItem();
+            };
+
+            recognition.onend = function() {
+                btn.textContent = '🎙️ Voice';
+                btn.style.background = 'white';
+            };
+
+            recognition.onerror = function() {
+                btn.textContent = '🎙️ Voice';
+                btn.style.background = 'white';
+            };
+
+            recognition.start();
+        }
+
+        // Photo / Image scan handler (calls /api/classify-image for local Ollama Vision AI, falls back to strict offline check)
+        function handlePhotoUpload(input) {
+            if (!input.files || !input.files[0]) return;
+            const file = input.files[0];
+
+            if (!file.type || !file.type.startsWith('image/')) {
+                alert('Please select a valid image file (JPG, PNG, WEBP, etc.).');
+                input.value = '';
+                return;
+            }
+
+            const statusEl = document.getElementById('photoScanStatus');
+            const curLang = localStorage.getItem('waste_helper_lang') || 'en';
+            const reader = new FileReader();
+
+            const runOfflinePhotoFallback = () => {
+                const cleanedName = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]+/g, " ").toLowerCase().trim();
+                let foundKeyword = "";
+
+                for (let key in OFFLINE_DATABASE) {
+                    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                    if (new RegExp(`\\b${escaped}s?\\b`, 'i').test(cleanedName)) {
+                        foundKeyword = key;
+                        break;
+                    }
+                }
+
+                if (!foundKeyword && window.ecoBotWidget && typeof window.ecoBotWidget.classifyOffline === 'function') {
+                    const widgetMatch = window.ecoBotWidget.classifyOffline(cleanedName);
+                    if (widgetMatch && widgetMatch.icon !== '🔎' && widgetMatch.matched) {
+                        foundKeyword = widgetMatch.matched;
+                    }
+                }
+
+                if (foundKeyword) {
+                    if (statusEl) statusEl.textContent = `Matched waste item: "${foundKeyword}"`;
+                    document.getElementById('wasteInput').value = foundKeyword;
+                    classifyWasteItem();
+                } else {
+                    if (statusEl) statusEl.textContent = 'No recognizable waste item detected in this photo.';
+                    document.getElementById('wasteInput').value = '';
+                    renderClassificationCard(
+                        'Photo Scan Result',
+                        '❓',
+                        'cat-non',
+                        'No Waste Detected',
+                        'The uploaded image does not appear to contain any recognizable waste item. Use a clear waste photo or enter the item name above.',
+                        'No pickup scheduled'
+                    );
+                }
+            };
+
+            reader.onload = function(e) {
+                const dataUrl = e.target.result;
+                document.getElementById('photoPreviewImg').src = dataUrl;
+                document.getElementById('scannedPhotoName').textContent = file.name;
+                document.getElementById('photoPreviewContainer').style.display = 'flex';
+                if (statusEl) statusEl.textContent = 'Inspecting photo with AI waste classifier...';
+
+                if (!navigator.onLine) {
+                    runOfflinePhotoFallback();
+                    input.value = '';
+                    return;
+                }
+
+                fetch('/api/classify-image', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: dataUrl, filename: file.name, lang: curLang })
+                })
+                    .then(res => res.json())
+                    .then(data => {
+                        if (data.found) {
+                            if (statusEl) statusEl.textContent = `Identified: ${data.item} (${data.provider || 'AI'})`;
+                            document.getElementById('wasteInput').value = data.item || '';
+                            renderClassificationCard(
+                                data.item || 'Scanned Waste Item',
+                                data.icon || '♻️',
+                                data.badge_class || 'cat-dry',
+                                data.category,
+                                data.instructions,
+                                data.days || data.collection_window || 'Refer to Weekly Schedule'
+                            );
+                        } else {
+                            if (statusEl) statusEl.textContent = 'No waste material detected in this photo.';
+                            document.getElementById('wasteInput').value = '';
+                            renderClassificationCard(
+                                'Photo Scan Result',
+                                '❓',
+                                'cat-non',
+                                data.category || 'No Waste Detected',
+                                data.instructions || 'The uploaded image does not appear to contain waste material.',
+                                data.days || 'No pickup scheduled'
+                            );
+                        }
+                    })
+                    .catch(() => {
+                        runOfflinePhotoFallback();
+                    })
+                    .finally(() => {
+                        input.value = '';
+                    });
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Enter key trigger
+        document.getElementById('wasteInput').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') classifyWasteItem();
+        });
+    </script>
+
+    <script src="/static/js/i18n.js"></script>
+    <script src="/static/js/offline-sync.js"></script>
+    <script src="/static/js/notifications.js"></script>
+    <script src="/static/js/ai-widget.js"></script>
 </body>
 </html>

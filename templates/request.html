@@ -1,305 +1,370 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Collection Request | Waste Helper</title>
-
+    <title>Submit Collection Request | Waste Helper</title>
+    
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#15803d">
+    <link rel="stylesheet" href="/static/css/modern-theme.css">
     <style>
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            margin: 0;
-            font-family: Arial, sans-serif;
-            background: #f4f8f4;
-            color: #26352b;
-        }
-
-        header {
-            background: #176b45;
-            color: white;
-            padding: 25px;
-            text-align: center;
-        }
-
-        nav {
-    background: linear-gradient(135deg, #052e16, #14532d, #064e3b);
-    padding: 18px 12px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    box-shadow: 0 5px 20px rgba(0,0,0,0.25);
-    border-bottom: 2px solid #22c55e;
-}
-
-nav a {
-    color: #dcfce7;
-    text-decoration: none;
-    font-weight: bold;
-    font-size: 14px;
-    padding: 11px 17px;
-    border: 1px solid transparent;
-    border-radius: 30px;
-    transition: all 0.3s ease;
-}
-
-nav a:hover {
-    color: #052e16;
-    background: #86efac;
-    border-color: #4ade80;
-    transform: translateY(-3px);
-    box-shadow: 0 0 15px rgba(74,222,128,0.6);
-}
-
-nav a.active:not(.request-button) {
-    color: #052e16;
-    background: linear-gradient(135deg, #86efac, #22c55e);
-    border: 1px solid #bbf7d0;
-    box-shadow: 0 0 12px #22c55e, 0 0 25px rgba(34,197,94,0.5);
-}
-
-nav a.request-button {
-    background: #facc15;
-    color: #422006;
-    border: 1px solid #fef08a;
-}
-
-nav a.request-button:hover,
-nav a.request-button.active {
-    background: #fde047;
-    color: #422006;
-    box-shadow: 0 0 18px rgba(250,204,21,0.7);
-}
-        .container {
-            max-width: 700px;
-            margin: auto;
-            padding: 25px 18px;
-        }
-
-        .form-box {
+        .form-card {
             background: white;
-            padding: 28px;
-            border-radius: 12px;
-            box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+            border-radius: var(--radius);
+            padding: 35px;
+            box-shadow: var(--shadow-md);
+            border: 1px solid #e2e8f0;
+            max-width: 650px;
+            margin: 0 auto;
         }
 
-        h2 {
-            color: #176b45;
-            text-align: center;
-        }
-
-        label {
-            display: block;
-            margin-top: 17px;
-            margin-bottom: 7px;
-            font-weight: bold;
-        }
-
-        input, select, textarea {
-            width: 100%;
-            padding: 12px;
-            border: 1px solid #aaa;
-            border-radius: 6px;
-            font-size: 15px;
-            font-family: Arial, sans-serif;
-        }
-
-        textarea {
-            resize: vertical;
-        }
-
-        button {
-            width: 100%;
-            padding: 14px;
-            margin-top: 22px;
-            background: #176b45;
-            color: white;
-            border: none;
-            border-radius: 6px;
-            font-size: 16px;
-            cursor: pointer;
-        }
-
-        button:hover {
-            background: #104d32;
-        }
-
-        .note {
-            background: #fff3cd;
-            color: #664d03;
-            padding: 12px;
+        .user-summary {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
             border-radius: 8px;
-            margin-bottom: 20px;
+            padding: 16px;
+            margin-bottom: 22px;
             font-size: 14px;
         }
 
-        footer {
-            background: #104d32;
-            color: white;
-            text-align: center;
-            padding: 18px;
-            margin-top: 35px;
+        .user-summary h4 {
+            color: #166534;
+            margin-bottom: 8px;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #374151;
+            font-size: 14.5px;
+        }
+
+        .form-control {
+            width: 100%;
+            padding: 12px 14px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 15px;
+            outline: none;
+            transition: border-color 0.2s ease;
+        }
+
+        .form-control:focus {
+            border-color: var(--primary);
+        }
+
+        .schedule-hint {
+            font-size: 13px;
+            color: #15803d;
+            margin-top: 6px;
+            font-weight: 500;
+        }
+
+        .offline-notice {
+            background: #fffbeb;
+            border: 1px solid #fef3c7;
+            border-left: 4px solid #f59e0b;
+            padding: 12px 15px;
+            border-radius: 6px;
+            color: #92400e;
+            font-size: 13.5px;
+            margin-bottom: 20px;
+        }
+
+        .location-picker-card {
+            border: 1px solid #dbe7df;
+            border-radius: 10px;
+            background: #f8fafc;
+            padding: 14px;
+        }
+
+        .location-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .location-actions .btn-primary {
+            padding: 9px 12px;
+        }
+
+        .location-status {
+            display: none;
+            border: 1px solid #bfdbfe;
+            border-radius: 7px;
+            padding: 9px 10px;
+            margin: 8px 0;
+            font-size: 13px;
+        }
+
+        .location-preview {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 7px;
+            padding: 10px;
+            margin-top: 10px;
+            font-size: 13px;
+        }
+
+        #pickup-map-canvas {
+            width: 100% !important;
+            height: 290px;
+            border: 1px solid #bbf7d0;
+            border-radius: 8px;
+            background: #eef2f6;
+            display: block;
+        }
+
+        #google-js-map-container {
+            display: none;
+            width: 100%;
+            height: 290px;
+            border-radius: 8px;
+        }
+
+        #gmaps-embed-wrap iframe {
+            width: 100%;
+            height: 290px;
+            border: 0;
+            border-radius: 8px;
         }
 
         @media (max-width: 600px) {
-    nav {
-        gap: 8px;
-        padding: 15px 8px;
-    }
-
-    nav a {
-        margin: 0;
-        padding: 10px 13px;
-        font-size: 13px;
-    }
-
-    .form-box {
-        padding: 20px;
-    }
-}
+            .form-card { padding: 20px 16px; }
+            .location-actions { flex-direction: column; align-items: stretch; }
+            .location-actions button, .location-actions a { width: 100%; text-align: center; }
+        }
     </style>
 </head>
-
 <body>
 
-<header>
-    <h1>Waste Collection Request</h1>
-    <p>Submit a request for waste collection assistance</p>
-</header>
+    <header class="app-header">
+        <a href="/" class="brand-wrapper">
+            <span class="brand-icon">♻️</span>
+            <div>
+                <div class="brand-title" data-i18n="app_title">Waste Segregation & Collection Helper</div>
+                <div class="brand-subtitle" data-i18n="app_subtitle">Building a cleaner, greener community together</div>
+            </div>
+        </a>
 
-<nav>
-    <a href="/" class="{{ 'active' if request.path == '/' else '' }}">Home</a>
-    <a href="/awareness" class="{{ 'active' if request.path == '/awareness' else '' }}">Awareness</a>
-    <a href="/classification" class="{{ 'active' if request.path == '/classification' else '' }}">Classification</a>
-    <a href="/schedules" class="{{ 'active' if request.path == '/schedules' else '' }}">Collection Schedules</a>
-    <a href="/request" class="request-button {{ 'active' if request.path == '/request' else '' }}">♻ Send Collection Request</a>
-    <a href="/user-login" class="{{ 'active' if request.path == '/user-login' else '' }}">User Login</a>
-    <a href="/register" class="{{ 'active' if request.path == '/register' else '' }}">Register</a>
-</nav>
-
-<div class="container">
-
-    <div class="form-box">
-
-        <h2>Submit Your Request</h2>
-
-        <div class="note">
-            Please provide accurate information.
-            This application records digital requests;
-            submission does not guarantee municipal pickup.
+        <div class="header-controls">
+            <div class="lang-switcher">
+                <button class="lang-btn active" data-lang="en" onclick="setLanguage('en')">EN</button>
+                <button class="lang-btn" data-lang="hi" onclick="setLanguage('hi')">हिंदी</button>
+                <button class="lang-btn" data-lang="kn" onclick="setLanguage('kn')">ಕನ್ನಡ</button>
+            </div>
+            <div id="network-status-container"></div>
         </div>
+    </header>
 
-        <form action="/request" method="POST">
-            
+    <nav class="main-nav">
+        <a href="/" data-i18n="nav_home">Home</a>
+        <a href="/awareness" data-i18n="nav_awareness">Awareness</a>
+        <a href="/classification" data-i18n="nav_classification">Classification</a>
+        <a href="/schedules" data-i18n="nav_schedules">Schedules</a>
+        <a href="/request" class="request-cta active" data-i18n="nav_request">♻ Request Collection</a>
+        <a href="/user-dashboard" data-i18n="nav_dashboard">My Dashboard</a>
+        <a href="/user-logout" data-i18n="nav_logout">Logout</a>
+    </nav>
 
+    <main class="page-container">
+        <div class="form-card">
+            <h2 style="color: var(--primary); text-align: center; margin-bottom: 8px;" data-i18n="form_request_title">
+                Submit Waste Collection Request
+            </h2>
+            <p style="text-align: center; color: var(--text-muted); font-size: 14px; margin-bottom: 22px;" data-i18n="form_request_note">
+                Your request is saved immediately. If offline, it buffers locally and auto-uploads once you're reconnected.
+            </p>
 
-            <div class="user-details">
-    <h3>Your Registered Details</h3>
+            <div class="offline-notice">
+                ⚡ <strong>Offline-First Buffer:</strong> Even if your internet disconnects right now, you can safely submit your request. It will be buffered locally and uploaded automatically upon reconnection.
+            </div>
 
-    <p><strong>Name:</strong> {{ user["name"] }}</p>
+            <!-- Verified Resident Info -->
+            <div class="user-summary">
+                <h4>👤 Resident Details (Verified Account)</h4>
+                <div><strong>Name:</strong> {{ user["name"] }}</div>
+                <div><strong>Mobile:</strong> {{ user["phone"] }}</div>
+                <div><strong>Address:</strong> {{ user["address"] }}</div>
+            </div>
 
-    <p><strong>Contact:</strong> {{ user["phone"] }}</p>
+            <form action="/request" method="POST" id="collectionForm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" id="latitude" name="latitude">
+                <input type="hidden" id="longitude" name="longitude">
+                <input type="hidden" id="location_accuracy" name="location_accuracy">
+                <input type="hidden" id="formatted_address" name="formatted_address">
+                <input type="hidden" id="location_label" name="location_label">
+                <input type="hidden" id="location_source" name="location_source">
+                <input type="hidden" id="maps_url" name="maps_url">
+                <input type="hidden" id="scheduled_time" name="scheduled_time">
+                <input type="hidden" id="location_confirmed" value="false">
 
-    <p><strong>Address:</strong> {{ user["address"] }}</p>
-</div>
+                <div class="form-group">
+                    <label for="waste_type" data-i18n="label_waste_type">Type of Waste</label>
+                    <select id="waste_type" name="waste_type" class="form-control" required>
+                        <option value="" data-i18n="select_waste_type">-- Select Waste Type --</option>
+                        <option value="Wet Waste">🌱 Wet Waste (Biodegradable - Mon, Wed, Fri)</option>
+                        <option value="Dry Waste">♻️ Dry Waste (Recyclable - Tue, Sat)</option>
+                        <option value="Hazardous Waste">⚠️ Hazardous Waste (Batteries/Chemicals - Thu)</option>
+                    </select>
+                </div>
 
-            <label for="waste_type">Type of Waste</label>
-            <select id="waste_type" name="waste_type" required>
-                <option value="">Select waste type</option>
-                <option value="Wet Waste">Wet Waste</option>
-                <option value="Dry Waste">Dry Waste</option>
-                <option value="Hazardous Waste">Hazardous Waste</option>
-            </select>
+                <div class="form-group">
+                    <label for="date" data-i18n="label_date">Preferred Collection Date</label>
+                    <input type="date" id="date" name="date" class="form-control" required disabled>
+                    <div id="date-message" class="schedule-hint">Please select a waste type first to unlock designated pickup dates.</div>
+                </div>
 
-            <label for="date">Preferred Collection Date</label>
-<input type="date" id="date" name="date" required>
+                <div class="form-group">
+                    <label>Pickup Location</label>
+                    <div id="location-picker-root" class="location-picker-card">
+                        <div class="location-actions">
+                            <button type="button" id="btn-current-location" class="btn-primary">📍 Detect My Current Location</button>
+                            <button type="button" id="btn-save-home-pin" class="btn-primary">🏠 Save as Home Pin</button>
+                            <button type="button" id="btn-use-home-pin" class="btn-primary" style="display:none;">📌 Use Home Pin</button>
+                            <button type="button" id="btn-use-registered-address" class="btn-primary">🏠 Use Registered Address</button>
+                        </div>
 
-<p id="date-message" style="color: #176b45; font-size: 13px;">
-    Select a waste type first to see available collection dates.
-</p>
+                        <div id="location-status-msg" class="location-status"></div>
 
-            <label for="instructions">Additional Instructions</label>
-            <textarea
-                id="instructions"
-                name="instructions"
-                rows="3"
-                placeholder="Any additional information (optional)"
-            ></textarea>
+                        <div class="location-actions" style="margin:8px 0;">
+                            <input type="search" id="location-search-input" class="form-control"
+                                   placeholder="Search home address, street, or paste Google Maps link / lat, lng"
+                                   aria-label="Search pickup location" style="flex:1;min-width:220px;">
+                            <button type="button" id="btn-search-loc" class="btn-primary">🔍 Search Location</button>
+                        </div>
 
-            <button type="submit">Submit Collection Request</button>
+                        <div style="margin:8px 0;">
+                            <label for="house-number-input" style="font-size:13px;margin-bottom:4px;">Exact House / Door No. &amp; Street / Landmark (for accurate pickup)</label>
+                            <input type="text" id="house-number-input" class="form-control"
+                                   placeholder="e.g., House No. 14, 2nd Cross, Near Temple"
+                                   aria-label="Exact house or door number">
+                        </div>
 
-        </form>
+                        <div class="location-preview">
+                            <div id="selected-coords-display">🏠 Using Registered Address</div>
+                            <div id="selected-accuracy-display" style="margin-top:3px;font-size:12px;color:#475569;display:none;"></div>
+                            <div id="selected-address-preview" style="margin-top:4px;color:#64748b;">{{ user["address"] }}</div>
+                            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px;">
+                                <button type="button" id="btn-confirm-location" class="btn-primary" style="background:#15803d;padding:8px 14px;font-size:13.5px;">
+                                    ✅ Confirm This Collection Location
+                                </button>
+                                <span id="location-confirmed-badge" style="font-size:12.5px;font-weight:600;color:#64748b;">
+                                    Pending confirmation — adjust pin if needed, then click Confirm.
+                                </span>
+                            </div>
+                            <a id="open-in-gmaps-link" href="#" target="_blank" rel="noopener noreferrer"
+                               style="display:none;margin-top:6px;font-size:12.5px;font-weight:600;color:#15803d;text-decoration:none;">
+                                🗺️ Open in Google Maps ↗
+                            </a>
+                        </div>
+                        <div id="registered-address-text" style="display:none;">{{ user["address"] }}</div>
+                    </div>
+                </div>
 
-    </div>
+                <div class="form-group">
+                    <label for="instructions" data-i18n="label_instructions">Special Instructions / Notes</label>
+                    <textarea id="instructions" name="instructions" rows="3" class="form-control" placeholder="E.g., 2 bags kept near front gate, ring bell..." data-i18n="placeholder_instructions"></textarea>
+                </div>
 
-</div>
+                <button type="submit" class="btn-primary" style="width: 100%; padding: 14px; font-size: 16px;" data-i18n="btn_submit_request">
+                    Submit Collection Request
+                </button>
+            </form>
+        </div>
+    </main>
 
-<footer>
-    Waste Segregation Awareness and Collection Helper | 2026–27
-</footer>
-<script>
-    const wasteType = document.getElementById("waste_type");
-    const collectionDate = document.getElementById("date");
-    const dateMessage = document.getElementById("date-message");
+    <footer class="app-footer">
+        <p><span data-i18n="footer_text">Waste Segregation Awareness and Community Collection Helper</span> | {{ current_year }}</p>
+    </footer>
 
-    const collectionDays = {
-        "Wet Waste": [1, 3, 5],
-        "Dry Waste": [2, 6],
-        "Hazardous Waste": [4]
-    };
+    <script>
+        const wasteType = document.getElementById("waste_type");
+        const collectionDate = document.getElementById("date");
+        const dateMessage = document.getElementById("date-message");
 
-    function updateCalendar() {
-        const selectedWaste = wasteType.value;
-        const allowedDays = collectionDays[selectedWaste];
+        // Allowed JS Day of week (0: Sun, 1: Mon, 2: Tue, 3: Wed, 4: Thu, 5: Fri, 6: Sat)
+        const collectionDays = {
+            "Wet Waste": [1, 3, 5],
+            "Dry Waste": [2, 6],
+            "Hazardous Waste": [4]
+        };
+        const collectionTimes = {
+            "Wet Waste": "7:00 AM - 9:00 AM",
+            "Dry Waste": "9:00 AM - 11:00 AM",
+            "Hazardous Waste": "10:00 AM - 12:00 PM"
+        };
+        const scheduledTimeInput = document.getElementById("scheduled_time");
 
-        if (!allowedDays) {
+        function updateCalendar() {
+            const selectedWaste = wasteType.value;
+            const allowedDays = collectionDays[selectedWaste];
+
+            if (!allowedDays) {
+                collectionDate.value = "";
+                collectionDate.disabled = true;
+                if (scheduledTimeInput) scheduledTimeInput.value = "";
+                dateMessage.textContent = "Please select a waste type first.";
+                return;
+            }
+
+            collectionDate.disabled = false;
             collectionDate.value = "";
-            collectionDate.disabled = true;
-            dateMessage.textContent = "Please select a waste type first.";
-            return;
+            if (scheduledTimeInput) {
+                scheduledTimeInput.value = collectionTimes[selectedWaste] || "9:00 AM - 11:00 AM";
+            }
+
+            const today = new Date();
+            const localToday = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().split("T")[0];
+            collectionDate.min = localToday;
+
+            const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+            dateMessage.textContent = "Available pickup days: " + allowedDays.map(d => dayNames[d]).join(", ") + " • Time: " + (collectionTimes[selectedWaste] || "") + " (Requests unapproved 1 day prior auto-postpone).";
         }
 
-        collectionDate.disabled = false;
-        collectionDate.value = "";
+        collectionDate.addEventListener("change", function () {
+            if (!this.value) return;
+            const selectedDate = new Date(this.value + "T00:00:00");
+            const allowedDays = collectionDays[wasteType.value];
 
-        const today = new Date();
-        const localToday = new Date(
-            today.getTime() - today.getTimezoneOffset() * 60000
-        ).toISOString().split("T")[0];
+            if (allowedDays && !allowedDays.includes(selectedDate.getDay())) {
+                alert("The selected date does not match the pickup schedule for this waste type. Please choose a valid collection day.");
+                this.value = "";
+            }
+        });
 
-        collectionDate.min = localToday;
+        wasteType.addEventListener("change", updateCalendar);
 
-        dateMessage.textContent =
-            "Available days: " +
-            allowedDays.map(day =>
-                ["Sunday", "Monday", "Tuesday", "Wednesday",
-                 "Thursday", "Friday", "Saturday"][day]
-            ).join(", ");
-    }
+        (function () {
+            const params = new URLSearchParams(window.location.search);
+            const preselect = params.get("waste_type");
+            if (preselect && collectionDays[preselect]) {
+                wasteType.value = preselect;
+                updateCalendar();
+            }
+        })();
+    </script>
 
-    collectionDate.addEventListener("change", function () {
-        const selectedDate = new Date(
-            this.value + "T00:00:00"
-        );
-
-        const allowedDays = collectionDays[wasteType.value];
-
-        if (!allowedDays.includes(selectedDate.getDay())) {
-            alert("Please select a date that matches the collection schedule.");
-            this.value = "";
-        }
-    });
-
-    wasteType.addEventListener("change", updateCalendar);
-
-    collectionDate.disabled = true;
-</script>
-
+    <script src="/static/js/i18n.js"></script>
+    <script src="/static/js/offline-sync.js"></script>
+    <script src="/static/js/notifications.js"></script>
+    <script id="waste-google-maps-config" type="application/json">{{ google_maps_api_key|tojson }}</script>
+    <script>
+        (function () {
+            const configElement = document.getElementById("waste-google-maps-config");
+            window.WASTE_GOOGLE_MAPS_API_KEY = configElement ? JSON.parse(configElement.textContent || "\"\"") : "";
+        })();
+    </script>
+    <script src="/static/js/location-picker.js?v=3.1"></script>
+    <script src="/static/js/ai-widget.js?v=3.1"></script>
 </body>
 </html>

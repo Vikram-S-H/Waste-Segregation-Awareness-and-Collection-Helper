@@ -1,177 +1,273 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>User Registration</title>
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
+    <title>Resident Registration | Waste Helper</title>
+    
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#15803d">
+    <link rel="stylesheet" href="/static/css/modern-theme.css">
     <style>
-        body {
-            font-family: Arial, sans-serif;
-            background: #f0f5f0;
-            margin: 0;
-            padding: 20px;
-        }
-
-        .container {
-            max-width: 450px;
-            margin: 40px auto;
+        .auth-card {
             background: white;
-            padding: 25px;
-            border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            border-radius: var(--radius);
+            padding: 35px 30px;
+            box-shadow: var(--shadow-md);
+            border: 1px solid #e2e8f0;
+            max-width: 480px;
+            margin: 30px auto;
         }
 
-        h2 {
+        .auth-header {
             text-align: center;
-            color: #237a3b;
+            margin-bottom: 22px;
         }
 
-        label {
-            display: block;
-            margin-top: 15px;
+        .auth-header h2 {
+            color: var(--primary);
+            font-size: 24px;
+            margin-bottom: 6px;
         }
 
-        input {
-            width: 100%;
-            padding: 11px;
-            margin-top: 6px;
-            box-sizing: border-box;
-            border: 1px solid #ccc;
-            border-radius: 5px;
-        }
-
-        button {
-            width: 100%;
+        .error-alert {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #b91c1c;
             padding: 12px;
-            margin-top: 22px;
-            background: #237a3b;
-            color: white;
-            border: none;
-            border-radius: 5px;
-            cursor: pointer;
+            border-radius: 8px;
+            font-size: 13.5px;
+            margin-bottom: 18px;
         }
 
-        button:hover {
-            background: #185c2b;
+        .form-group {
+            margin-bottom: 16px;
         }
 
-        .link {
-            text-align: center;
-            margin-top: 18px;
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: 600;
+            font-size: 13.5px;
+            color: #374151;
         }
-nav {
-    background: linear-gradient(135deg, #052e16, #14532d, #064e3b);
-    padding: 18px 12px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    box-shadow: 0 5px 20px rgba(0,0,0,0.25);
-    border-bottom: 2px solid #22c55e;
-}
 
-nav a {
-    color: #dcfce7;
-    text-decoration: none;
-    font-weight: bold;
-    font-size: 14px;
-    padding: 11px 17px;
-    border: 1px solid transparent;
-    border-radius: 30px;
-    transition: all 0.3s ease;
-}
+        .form-control {
+            width: 100%;
+            padding: 11px 13px;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 14px;
+            outline: none;
+        }
 
-nav a:hover {
-    color: #052e16;
-    background: #86efac;
-    border-color: #4ade80;
-    transform: translateY(-3px);
-    box-shadow: 0 0 15px rgba(74,222,128,0.6);
-}
+        .form-control:focus {
+            border-color: var(--primary);
+        }
 
-nav a.active:not(.request-button) {
-    color: #052e16;
-    background: linear-gradient(135deg, #86efac, #22c55e);
-    border: 1px solid #bbf7d0;
-    box-shadow: 0 0 12px #22c55e, 0 0 25px rgba(34,197,94,0.5);
-}
+        .hint {
+            font-size: 12px;
+            color: #64748b;
+            margin-top: 4px;
+        }
 
-nav a.request-button {
-    background: #facc15;
-    color: #422006;
-    border: 1px solid #fef08a;
-}
+        .password-strength {
+            font-size: 12px;
+            margin-top: 5px;
+            font-weight: 700;
+            color: #64748b;
+        }
 
-nav a.request-button:hover,
-nav a.request-button.active {
-    background: #fde047;
-    color: #422006;
-    box-shadow: 0 0 18px rgba(250,204,21,0.7);
-}
-
-@media (max-width: 600px) {
-    nav {
-        gap: 8px;
-        padding: 15px 8px;
-    }
-
-    nav a {
-        padding: 10px 13px;
-        font-size: 13px;
-    }
-}
-
-
+        .availability-status { font-size: 12px; margin-top: 5px; font-weight: 700; min-height: 18px; }
+        .availability-status.available { color: #166534; }
+        .availability-status.taken { color: #b91c1c; }
+        .availability-status.checking { color: #64748b; }
     </style>
 </head>
-
 <body>
 
-    <nav>
-    <a href="/" class="{{ 'active' if request.path == '/' else '' }}">Home</a>
-    <a href="/awareness" class="{{ 'active' if request.path == '/awareness' else '' }}">Awareness</a>
-    <a href="/classification" class="{{ 'active' if request.path == '/classification' else '' }}">Classification</a>
-    <a href="/schedules" class="{{ 'active' if request.path == '/schedules' else '' }}">Collection Schedules</a>
-    <a href="/user-login" class="{{ 'active' if request.path == '/user-login' else '' }}">User Login</a>
-</nav>
+    <header class="app-header">
+        <a href="/" class="brand-wrapper">
+            <span class="brand-icon">♻️</span>
+            <div>
+                <div class="brand-title" data-i18n="app_title">Waste Segregation & Collection Helper</div>
+                <div class="brand-subtitle" data-i18n="app_subtitle">Building a cleaner, greener community together</div>
+            </div>
+        </a>
 
-<div class="container">
+        <div class="header-controls">
+            <div class="lang-switcher">
+                <button class="lang-btn active" data-lang="en" onclick="setLanguage('en')">EN</button>
+                <button class="lang-btn" data-lang="hi" onclick="setLanguage('hi')">हिंदी</button>
+                <button class="lang-btn" data-lang="kn" onclick="setLanguage('kn')">ಕನ್ನಡ</button>
+            </div>
+            <div id="network-status-container"></div>
+        </div>
+    </header>
 
-    <h2>Create User Account</h2>
+    <nav class="main-nav">
+        <a href="/" data-i18n="nav_home">Home</a>
+        <a href="/awareness" data-i18n="nav_awareness">Awareness</a>
+        <a href="/classification" data-i18n="nav_classification">Classification</a>
+        <a href="/schedules" data-i18n="nav_schedules">Schedules</a>
+        <a href="/request" class="request-cta" data-i18n="nav_request">♻ Request Collection</a>
+        <a href="/user-login" data-i18n="nav_login">Login</a>
+        <a href="/register" class="active" data-i18n="nav_register">Register</a>
+    </nav>
 
-    <form action="/register" method="POST">
+    <main class="page-container">
+        <div class="auth-card">
+            <div class="auth-header">
+                <h2 data-i18n="reg_title">Register Resident Account</h2>
+                <p style="color: var(--text-muted); font-size: 13.5px;">
+                    Create an account to submit and monitor waste pickup requests
+                </p>
+            </div>
 
-        <label>Full Name</label>
-        <input type="text" name="name" required>
+            {% if error %}
+                <div class="error-alert">
+                    ⚠️ {{ error }}
+                </div>
+            {% endif %}
 
-        <label>Contact Number</label>
-        <input type="tel" name="phone"
-               pattern="[0-9]{10}" maxlength="10" required>
+            <form action="/register" method="POST" id="registerForm">
+                <input type="hidden" id="reg_csrf_token" name="csrf_token" value="{{ csrf_token }}">
 
-        <label>Complete Address</label>
-        <input type="text" name="address" required>
+                <div class="form-group">
+                    <label for="name" data-i18n="full_name">Full Name</label>
+                    <input type="text" id="name" name="name" class="form-control" required placeholder="John Doe" value="{{ (form_data.name if form_data else '') }}">
+                    <div id="nameAvailability" class="availability-status" aria-live="polite"></div>
+                </div>
 
-        <label>Username</label>
-        <input type="text" name="username" required>
+                <div class="form-group">
+                    <label for="phone" data-i18n="phone_number">10-Digit Mobile Number</label>
+                    <input type="tel" id="phone" name="phone" pattern="[6-9][0-9]{9}" maxlength="10" class="form-control" required placeholder="9845012345" value="{{ (form_data.phone if form_data else '') }}">
+                    <div class="hint">Enter a valid 10-digit mobile number starting with 6–9</div>
+                </div>
 
-        <label>Password</label>
-        <input type="password" name="password" minlength="8" required>
+                <div class="form-group">
+                    <label for="address" data-i18n="address">Complete Address</label>
+                    <input type="text" id="address" name="address" class="form-control" required placeholder="House No., Street, Ward, Hassan" value="{{ (form_data.address if form_data else '') }}">
+                </div>
 
-        <button type="submit">Register</button>
+                <div class="form-group">
+                    <label for="username" data-i18n="username">Username</label>
+                    <input type="text" id="username" name="username" class="form-control" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_.-]+" autocomplete="username" value="{{ (form_data.username if form_data else '') }}">
+                    <div id="usernameAvailability" class="availability-status" aria-live="polite"></div>
+                    <div class="hint">3–30 characters; letters, numbers, dots, underscores, or hyphens</div>
+                </div>
 
-    </form>
+                <div class="form-group">
+                    <label for="password" data-i18n="password">Password</label>
+                    <input type="password" id="password" name="password" minlength="10" maxlength="128" class="form-control" required autocomplete="new-password">
+                    <div class="hint" id="passwordHint">Use 10+ characters with uppercase, lowercase, number, and special character</div>
+                    <div class="password-strength" id="passwordStrength" aria-live="polite"></div>
+                </div>
 
-    <div class="link">
-        Already have an account?
-        <a href="/user-login">Login here</a>
-    </div>
+                <div class="form-group">
+                    <label for="confirm_password">Confirm Password</label>
+                    <input type="password" id="confirm_password" name="confirm_password" minlength="10" maxlength="128" class="form-control" required autocomplete="new-password">
+                    <div class="hint" id="passwordMatch" aria-live="polite"></div>
+                </div>
 
-    <div class="link">
-        <a href="/">Back to Home</a>
-    </div>
+                <button type="submit" id="btn-register-submit" class="btn-primary" style="width: 100%; padding: 13px; font-size: 15px; margin-top: 10px;" data-i18n="register_btn">
+                    Create Secure Account
+                </button>
+            </form>
 
-</div>
+            <div style="text-align: center; margin-top: 18px; font-size: 14px; color: var(--text-muted);">
+                Already registered? <a href="/user-login" style="color: var(--primary); font-weight: 600; text-decoration: none;" data-i18n="nav_login">Login here</a>
+            </div>
 
+            <div style="text-align: center; margin-top: 10px; font-size: 13.5px;">
+                <a href="/" style="color: var(--text-muted); text-decoration: none;">← Back to Home</a>
+            </div>
+        </div>
+    </main>
+
+    <footer class="app-footer">
+        <p><span data-i18n="footer_text">Waste Segregation Awareness and Community Collection Helper</span> | {{ current_year }}</p>
+    </footer>
+
+    <script>
+        (function () {
+            const phoneInput = document.getElementById('phone');
+            const regForm = document.getElementById('registerForm');
+            const passwordInput = document.getElementById('password');
+            const confirmInput = document.getElementById('confirm_password');
+            const strength = document.getElementById('passwordStrength');
+            const match = document.getElementById('passwordMatch');
+            const nameInput = document.getElementById('name');
+            const usernameInput = document.getElementById('username');
+            const nameStatus = document.getElementById('nameAvailability');
+            const usernameStatus = document.getElementById('usernameAvailability');
+
+            regForm.addEventListener('submit', (e) => {
+                const phone = phoneInput.value.trim();
+                if (!/^[6-9]\d{9}$/.test(phone)) {
+                    e.preventDefault();
+                    phoneInput.focus();
+                }
+            });
+
+            function scorePassword(value) {
+                let score = 0;
+                if (value.length >= 10) score++;
+                if (/[A-Z]/.test(value) && /[a-z]/.test(value)) score++;
+                if (/\d/.test(value)) score++;
+                if (/[^A-Za-z0-9]/.test(value)) score++;
+                return score;
+            }
+
+            passwordInput.addEventListener('input', () => {
+                const score = scorePassword(passwordInput.value);
+                const labels = ['Very weak', 'Weak', 'Fair', 'Strong', 'Very strong'];
+                strength.textContent = passwordInput.value ? `Strength: ${labels[score]}` : '';
+                strength.dataset.score = String(score);
+            });
+
+            confirmInput.addEventListener('input', () => {
+                if (!confirmInput.value) {
+                    match.textContent = '';
+                } else if (passwordInput.value === confirmInput.value) {
+                    match.textContent = 'Passwords match';
+                    match.style.color = '#166534';
+                } else {
+                    match.textContent = 'Passwords do not match';
+                    match.style.color = '#b91c1c';
+                }
+            });
+
+            function debounce(fn, delay) {
+                let timer;
+                return (...args) => { clearTimeout(timer); timer = setTimeout(() => fn(...args), delay); };
+            }
+
+            async function checkAvailability(field, input, status) {
+                const value = input.value.trim();
+                if (!value) { status.textContent = ''; status.className = 'availability-status'; return; }
+                status.textContent = 'Checking…';
+                status.className = 'availability-status checking';
+                try {
+                    const params = new URLSearchParams({ [field]: value });
+                    const response = await fetch('/api/register-check?' + params.toString());
+                    const data = await response.json();
+                    const check = data.checks?.[field];
+                    if (!check) return;
+                    status.textContent = (check.available ? '✓ ' : '⚠️ ') + check.message;
+                    status.className = 'availability-status ' + (check.available ? 'available' : 'taken');
+                } catch (error) {
+                    status.textContent = 'Availability check needs internet.';
+                    status.className = 'availability-status checking';
+                }
+            }
+
+            const checkName = debounce(() => checkAvailability('name', nameInput, nameStatus), 450);
+            const checkUsername = debounce(() => checkAvailability('username', usernameInput, usernameStatus), 450);
+            nameInput.addEventListener('input', checkName);
+            usernameInput.addEventListener('input', checkUsername);
+        })();
+    </script>
+    <script src="/static/js/ai-widget.js"></script>
 </body>
 </html>

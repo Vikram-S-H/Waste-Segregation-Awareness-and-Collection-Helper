@@ -1,0 +1,22 @@
+{
+  "name": "Waste Helper - Smart Segregation & Collection",
+  "short_name": "WasteHelper",
+  "description": "Smart Waste Segregation Awareness & Community Collection Helper with Offline Sync",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f0fdf4",
+  "theme_color": "#16a34a",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512"
+    }
+  ]
+}

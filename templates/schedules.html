@@ -1,229 +1,182 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
-    <title>Collection Schedule | Waste Helper</title>
-
+    <title>Collection Schedules | Waste Helper</title>
+    
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#15803d">
+    <link rel="stylesheet" href="/static/css/modern-theme.css">
     <style>
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            margin: 0;
-            font-family: Arial, sans-serif;
-            background: #f4f8f4;
-            color: #26352b;
-        }
-
-        header {
-            background: #176b45;
-            color: white;
-            padding: 25px;
-            text-align: center;
-        }
-
-        nav {
-    background: linear-gradient(135deg, #052e16, #14532d, #064e3b);
-    padding: 18px 12px;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    box-shadow: 0 5px 20px rgba(0,0,0,0.25);
-    border-bottom: 2px solid #22c55e;
-}
-
-nav a {
-    color: #dcfce7;
-    text-decoration: none;
-    font-weight: bold;
-    font-size: 14px;
-    padding: 11px 17px;
-    border: 1px solid transparent;
-    border-radius: 30px;
-    transition: all 0.3s ease;
-}
-
-nav a:hover {
-    color: #052e16;
-    background: #86efac;
-    border-color: #4ade80;
-    transform: translateY(-3px);
-    box-shadow: 0 0 15px rgba(74,222,128,0.6);
-}
-
-nav a.active:not(.request-button) {
-    color: #052e16;
-    background: linear-gradient(135deg, #86efac, #22c55e);
-    border: 1px solid #bbf7d0;
-    box-shadow: 0 0 12px #22c55e, 0 0 25px rgba(34,197,94,0.5);
-}
-
-nav a.request-button {
-    background: #facc15;
-    color: #422006;
-    border: 1px solid #fef08a;
-}
-
-nav a.request-button:hover,
-nav a.request-button.active {
-    background: #fde047;
-    color: #422006;
-    box-shadow: 0 0 18px rgba(250,204,21,0.7);
-}
-
-        .container {
-            max-width: 1000px;
-            margin: auto;
-            padding: 25px 18px;
-        }
-
-        .intro {
-            text-align: center;
-            margin-bottom: 25px;
-        }
-
-        .schedules {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-            gap: 20px;
-        }
-
-        .card {
+        .schedule-card {
             background: white;
-            padding: 22px;
-            border-radius: 12px;
-            box-shadow: 0 3px 12px rgba(0,0,0,0.08);
+            border-radius: var(--radius);
+            padding: 24px;
+            box-shadow: var(--shadow-sm);
+            border: 1px solid #e2e8f0;
+            display: flex;
+            flex-direction: column;
+            position: relative;
         }
 
-        .card h3 {
-            color: #176b45;
+        .schedule-card.today-highlight {
+            border: 2px solid #16a34a;
+            box-shadow: 0 0 15px rgba(22, 163, 74, 0.25);
         }
 
-        .demo-note {
-            background: #fff3cd;
-            color: #664d03;
-            padding: 15px;
-            border-radius: 8px;
-            margin-bottom: 25px;
-        }
-
-        .instructions {
-            background: #e3f2e8;
-            padding: 25px;
-            border-radius: 12px;
-            margin-top: 30px;
-        }
-
-        li {
-            margin-bottom: 12px;
-        }
-
-        footer {
-            background: #104d32;
+        .today-tag {
+            position: absolute;
+            top: 14px;
+            right: 14px;
+            background: #16a34a;
             color: white;
-            text-align: center;
-            padding: 18px;
-            margin-top: 35px;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 3px 10px;
+            border-radius: 12px;
+            text-transform: uppercase;
         }
 
-        @media (max-width: 600px) {
-    nav {
-        gap: 8px;
-        padding: 15px 8px;
-    }
-
-    nav a {
-        margin: 0;
-        padding: 10px 13px;
-        font-size: 13px;
-    }
-}
-        
+        .time-badge {
+            background: #f1f5f9;
+            color: #334155;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 13.5px;
+            font-weight: 600;
+            margin: 10px 0 14px 0;
+            display: inline-block;
+        }
     </style>
 </head>
-
 <body>
 
-<header>
-    <h1>Waste Collection Schedule</h1>
-    <p>Know when and how to prepare your waste for collection</p>
-</header>
+    <header class="app-header">
+        <a href="/" class="brand-wrapper">
+            <span class="brand-icon">📅</span>
+            <div>
+                <div class="brand-title" data-i18n="app_title">Waste Segregation & Collection Helper</div>
+                <div class="brand-subtitle" data-i18n="app_subtitle">Building a cleaner, greener community together</div>
+            </div>
+        </a>
 
-<nav>
-    <a href="/" class="{{ 'active' if request.path == '/' else '' }}">Home</a>
-    <a href="/awareness" class="{{ 'active' if request.path == '/awareness' else '' }}">Awareness</a>
-    <a href="/classification" class="{{ 'active' if request.path == '/classification' else '' }}">Classification</a>
-    <a href="/schedules" class="{{ 'active' if request.path == '/schedules' else '' }}">Collection Schedules</a>
-    <a href="/request" class="request-button {{ 'active' if request.path == '/request' else '' }}">♻ Send Collection Request</a>
-    <a href="/user-login" class="{{ 'active' if request.path == '/user-login' else '' }}">User Login</a>
-    <a href="/register" class="{{ 'active' if request.path == '/register' else '' }}">Register</a>
-</nav>
+        <div class="header-controls">
+            <div class="lang-switcher">
+                <button class="lang-btn active" data-lang="en" onclick="setLanguage('en')">EN</button>
+                <button class="lang-btn" data-lang="hi" onclick="setLanguage('hi')">हिंदी</button>
+                <button class="lang-btn" data-lang="kn" onclick="setLanguage('kn')">ಕನ್ನಡ</button>
+            </div>
+            <div id="network-status-container"></div>
+        </div>
+    </header>
 
-<div class="container">
+    <nav class="main-nav">
+        <a href="/" data-i18n="nav_home">Home</a>
+        <a href="/awareness" data-i18n="nav_awareness">Awareness</a>
+        <a href="/classification" data-i18n="nav_classification">Classification</a>
+        <a href="/schedules" class="active" data-i18n="nav_schedules">Schedules</a>
+        <a href="/request" class="request-cta" data-i18n="nav_request">♻ Request Collection</a>
+        
+        {% if is_user_logged_in %}
+            <a href="/user-dashboard" data-i18n="nav_dashboard">My Dashboard</a>
+            <a href="/user-logout" data-i18n="nav_logout">Logout</a>
+        {% else %}
+            <a href="/user-login" data-i18n="nav_login">Login</a>
+            <a href="/register" data-i18n="nav_register">Register</a>
+        {% endif %}
+    </nav>
 
-    <section class="intro">
-        <h2>Collection Days and Timings</h2>
-        <p>
-            Check the sample collection schedule below
-            and prepare your waste accordingly.
-        </p>
-    </section>
-
-    <div class="demo-note">
-        <strong>Note:</strong> These are sample demonstration
-        schedules for this project, not verified municipal
-        collection timings.
-    </div>
-
-    <section class="schedules">
-
-        <div class="card">
-            <h3>🌱 Wet Waste</h3>
-            <p><strong>Collection Day:</strong> Monday, Wednesday and Friday</p>
-            <p><strong>Sample Time:</strong> 7:00 AM – 9:00 AM</p>
-            <p>Keep suitable kitchen and garden waste separate.</p>
+    <main class="page-container">
+        <div class="hero-box" style="padding: 30px 25px; margin-bottom: 25px;">
+            <h1 data-i18n="sched_title">Weekly Waste Collection Timings</h1>
+            <p data-i18n="sched_subtitle" style="margin-bottom: 0;">
+                Ensure waste is separated and placed out during designated hours.
+            </p>
         </div>
 
-        <div class="card">
-            <h3>♻️ Dry Waste</h3>
-            <p><strong>Collection Day:</strong> Tuesday and Saturday</p>
-            <p><strong>Sample Time:</strong> 9:00 AM – 11:00 AM</p>
-            <p>Keep recyclable materials clean and dry.</p>
+        <div class="cards-grid">
+            <!-- Wet Waste -->
+            <div class="schedule-card" id="card-wet" style="border-top: 5px solid #16a34a;">
+                <span class="today-tag" id="tag-wet" style="display: none;">Today's Pickup</span>
+                <h3 style="color: #166534;" data-i18n="wet_waste">🌱 Wet Waste (Biodegradable)</h3>
+                <div class="time-badge" data-i18n="wet_waste_timing">
+                    Monday, Wednesday & Friday (7:00 AM – 9:00 AM)
+                </div>
+                <p style="color: #4b5563; font-size: 14px; margin-bottom: 15px;">
+                    Organic food scraps, fruit peels, vegetable ends, floral waste, and garden clippings. Must not be wrapped in plastic bags.
+                </p>
+                <a href="/request?waste_type=Wet%20Waste" class="btn-primary" style="margin-top: auto; text-align: center; font-size: 13.5px;">
+                    Book Wet Waste Pickup
+                </a>
+            </div>
+
+            <!-- Dry Waste -->
+            <div class="schedule-card" id="card-dry" style="border-top: 5px solid #2563eb;">
+                <span class="today-tag" id="tag-dry" style="display: none;">Today's Pickup</span>
+                <h3 style="color: #1e40af;" data-i18n="dry_waste">♻️ Dry Waste (Recyclable)</h3>
+                <div class="time-badge" data-i18n="dry_waste_timing">
+                    Tuesday & Saturday (9:00 AM – 11:00 AM)
+                </div>
+                <p style="color: #4b5563; font-size: 14px; margin-bottom: 15px;">
+                    Paper, flattened cardboard boxes, rinsed milk packets, washed plastic bottles, metal containers, and glass items.
+                </p>
+                <a href="/request?waste_type=Dry%20Waste" class="btn-primary" style="margin-top: auto; text-align: center; font-size: 13.5px;">
+                    Book Dry Waste Pickup
+                </a>
+            </div>
+
+            <!-- Hazardous Waste -->
+            <div class="schedule-card" id="card-haz" style="border-top: 5px solid #dc2626;">
+                <span class="today-tag" id="tag-haz" style="display: none;">Today's Pickup</span>
+                <h3 style="color: #991b1b;" data-i18n="hazardous_waste">⚠️ Hazardous Waste</h3>
+                <div class="time-badge" data-i18n="hazardous_timing">
+                    Thursday (10:00 AM – 12:00 PM)
+                </div>
+                <p style="color: #4b5563; font-size: 14px; margin-bottom: 15px;">
+                    Batteries, paints, aerosol canisters, tube lights, expired medications, and electronic waste. Hand directly to authorized operators.
+                </p>
+                <a href="/request?waste_type=Hazardous%20Waste" class="btn-primary" style="margin-top: auto; text-align: center; font-size: 13.5px;">
+                    Book Hazardous Pickup
+                </a>
+            </div>
         </div>
 
-        <div class="card">
-            <h3>⚠️ Hazardous Waste</h3>
-            <p><strong>Collection Day:</strong> Thursday</p>
-            <p><strong>Sample Time:</strong> 10:00 AM – 12:00 PM</p>
-            <p>Use authorised collection facilities for batteries, chemicals and other hazardous waste.</p>
+        <div style="background: white; border-radius: var(--radius); padding: 25px; box-shadow: var(--shadow-sm); border: 1px solid #e2e8f0; margin-bottom: 30px;">
+            <h3 style="color: var(--primary); margin-bottom: 12px;">📋 Resident Collection Protocols</h3>
+            <ul style="padding-left: 20px; color: #374151; font-size: 14.5px; line-height: 1.8;">
+                <li>Keep waste containers outside your doorstep 15 minutes before the stated pickup window.</li>
+                <li>Never mix hazardous items (like batteries or tube lights) with wet kitchen waste or recyclables.</li>
+                <li>In case of missed pickup, submit a collection request on this portal to notify the neighborhood waste coordinators.</li>
+                <li>Offline requests will automatically sync when internet access is re-established.</li>
+            </ul>
         </div>
+    </main>
 
-    </section>
+    <footer class="app-footer">
+        <p><span data-i18n="footer_text">Waste Segregation Awareness and Community Collection Helper</span> | {{ current_year }}</p>
+    </footer>
 
-    <section class="instructions">
-        <h2>Collection Instructions</h2>
+    <script>
+        // Highlight today's collection automatically
+        document.addEventListener('DOMContentLoaded', () => {
+            const today = new Date().getDay(); // 0: Sun, 1: Mon, 2: Tue, 3: Wed, 4: Thu, 5: Fri, 6: Sat
+            if ([1, 3, 5].includes(today)) {
+                document.getElementById('card-wet').classList.add('today-highlight');
+                document.getElementById('tag-wet').style.display = 'inline-block';
+            } else if ([2, 6].includes(today)) {
+                document.getElementById('card-dry').classList.add('today-highlight');
+                document.getElementById('tag-dry').style.display = 'inline-block';
+            } else if (today === 4) {
+                document.getElementById('card-haz').classList.add('today-highlight');
+                document.getElementById('tag-haz').style.display = 'inline-block';
+            }
+        });
+    </script>
 
-        <ul>
-            <li>Separate wet and dry waste before collection.</li>
-            <li>Use suitable and covered waste containers.</li>
-            <li>Keep recyclable materials clean and dry.</li>
-            <li>Never mix hazardous waste with regular household waste.</li>
-            <li>Place waste out only according to the applicable collection instructions.</li>
-            <li>Follow your local municipal guidelines.</li>
-        </ul>
-    </section>
-
-</div>
-
-<footer>
-    Waste Segregation Awareness and Collection Helper | 2026–27
-</footer>
-
+    <script src="/static/js/i18n.js"></script>
+    <script src="/static/js/offline-sync.js"></script>
+    <script src="/static/js/notifications.js"></script>
+    <script src="/static/js/ai-widget.js"></script>
 </body>
 </html>

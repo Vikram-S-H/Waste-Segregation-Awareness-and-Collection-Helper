@@ -1,97 +1,329 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>User Dashboard</title>
+    <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
+    <title>Resident Dashboard | Waste Helper</title>
+    
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#15803d">
+    <link rel="stylesheet" href="/static/css/modern-theme.css">
     <style>
-        body {
-            font-family: Arial, sans-serif;
-            background: #f0f5f0;
-            margin: 0;
-            padding: 20px;
+        .dashboard-container {
+            max-width: 850px;
+            margin: 30px auto;
         }
 
-        .container {
-            max-width: 750px;
-            margin: 40px auto;
+        .welcome-card {
             background: white;
-            padding: 25px;
-            border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            border-radius: var(--radius);
+            padding: 28px;
+            box-shadow: var(--shadow-sm);
+            border: 1px solid #e2e8f0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 25px;
         }
 
-        h2 {
-            color: #237a3b;
+        .welcome-text h2 {
+            color: var(--primary);
+            font-size: 22px;
+            margin-bottom: 4px;
         }
 
-        .button {
-            display: block;
+        .welcome-text p {
+            color: var(--text-muted);
+            font-size: 14px;
+            margin: 0;
+        }
+
+        .requests-card {
+            background: white;
+            border-radius: var(--radius);
+            padding: 28px;
+            box-shadow: var(--shadow-sm);
+            border: 1px solid #e2e8f0;
+            margin-bottom: 30px;
+        }
+
+        .request-item {
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            background: #fafaf9;
+            transition: border-color 0.2s ease;
+        }
+
+        .request-item:hover {
+            border-color: #cbd5e1;
+        }
+
+        .req-info strong {
+            color: #1f2937;
+            font-size: 15px;
+        }
+
+        .req-meta {
+            color: #6b7280;
+            font-size: 13px;
+            margin-top: 4px;
+        }
+
+        .badge {
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 12.5px;
+            font-weight: 700;
+        }
+
+        .badge-pending {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .badge-approved {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .badge-completed {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .badge-postponed {
+            background: #ffedd5;
+            color: #9a3412;
+        }
+
+        .notif-card {
+            background: white;
+            border-radius: var(--radius);
+            padding: 22px 26px;
+            box-shadow: var(--shadow-sm);
+            border: 1px solid #e2e8f0;
+            margin-bottom: 24px;
+        }
+
+        .notif-item {
+            border-radius: 8px;
+            padding: 12px 14px;
+            margin-bottom: 10px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+        }
+
+        .notif-item.unread {
+            border-left: 4px solid #ea580c;
+            background: #fff7ed;
+        }
+
+        .empty-state {
             text-align: center;
-            padding: 13px;
-            margin-top: 18px;
-            background: #237a3b;
-            color: white;
-            text-decoration: none;
-            border-radius: 5px;
-        }
-
-        .button:hover {
-            background: #185c2b;
-        }
-
-        .logout {
-            background: #c0392b;
+            padding: 35px 20px;
+            color: #6b7280;
         }
     </style>
 </head>
-
 <body>
 
-<div class="container">
+    <header class="app-header">
+        <a href="/" class="brand-wrapper">
+            <span class="brand-icon">♻️</span>
+            <div>
+                <div class="brand-title" data-i18n="app_title">Waste Segregation & Collection Helper</div>
+                <div class="brand-subtitle" data-i18n="app_subtitle">Building a cleaner, greener community together</div>
+            </div>
+        </a>
 
-    <h2>Welcome, {{ user_name }}!</h2>
+        <div class="header-controls">
+            <div class="lang-switcher">
+                <button class="lang-btn active" data-lang="en" onclick="setLanguage('en')">EN</button>
+                <button class="lang-btn" data-lang="hi" onclick="setLanguage('hi')">हिंदी</button>
+                <button class="lang-btn" data-lang="kn" onclick="setLanguage('kn')">ಕನ್ನಡ</button>
+            </div>
+            <div id="network-status-container"></div>
+        </div>
+    </header>
 
-    <p>Welcome to the Waste Segregation Awareness and Collection Helper.</p>
+    <nav class="main-nav">
+        <a href="/" data-i18n="nav_home">Home</a>
+        <a href="/awareness" data-i18n="nav_awareness">Awareness</a>
+        <a href="/classification" data-i18n="nav_classification">Classification</a>
+        <a href="/schedules" data-i18n="nav_schedules">Schedules</a>
+        <a href="/request" class="request-cta" data-i18n="nav_request">♻ Request Collection</a>
+        <a href="/user-dashboard" class="active" data-i18n="nav_dashboard">My Dashboard</a>
+        <a href="/user-logout" data-i18n="nav_logout">Logout</a>
+    </nav>
 
-    <p>From here, you can raise a waste collection request.</p>
-    
+    <main class="page-container dashboard-container">
+        <input type="hidden" id="dashboard-csrf-token" name="csrf_token" value="{{ csrf_token }}">
+        {% if request.args.get('status') == 'submitted' %}
+            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 14px;">
+                ✅ Collection request submitted successfully! You will receive confirmation and schedule updates here.
+            </div>
+        {% endif %}
+        {% if request.args.get('canceled') %}
+            <div style="background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 14px;">
+                ✓ Collection request cancelled successfully.
+            </div>
+        {% endif %}
 
-<hr>
-
-<h3>My Collection Requests</h3>
-
-{% if collection_requests %}
-
-    {% for item in collection_requests %}
-
-        <div style="border: 1px solid #ddd; padding: 15px; margin-top: 15px; border-radius: 8px;">
-
-            <p><strong>Request ID:</strong> {{ item["id"] }}</p>
-
-            <p><strong>Waste Type:</strong> {{ item["waste_type"] }}</p>
-
-            <p><strong>Collection Date:</strong> {{ item["collection_date"] }}</p>
-
-            <p><strong>Status:</strong> {{ item["status"] }}</p>
-
+        <!-- Welcome Card -->
+        <div class="welcome-card">
+            <div class="welcome-text">
+                <h2>Welcome, {{ user_name }}! 👋</h2>
+                <p>Track your submitted waste collection requests and monitor municipal pickup status.</p>
+            </div>
+            <a href="/request" class="btn-primary" data-i18n="nav_request">
+                + Raise New Request
+            </a>
         </div>
 
-    {% endfor %}
+        <!-- Resident Eco-Impact & Gamification Karma Score -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax
+            <div style="background: white; border: 1px solid #bbf7d0; border-left: 5px solid #16a34a; border-radius: 10px; padding: 16px; box-shadow: var(--shadow-sm);">
+                <div style="font-size: 12px; color: #166534; font-weight: 700; text-transform: uppercase;">🌱 Eco-Karma Points</div>
+                <div style="font-size: 24px; font-weight: 800; color: #15803d; margin-top: 4px;">{{ eco_stats.points }} pts</div>
+                <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Earned for responsible segregation</div>
+            </div>
 
-{% else %}
+            <div style="background: white; border: 1px solid #fed7aa; border-left: 5px solid #f97316; border-radius: 10px; padding: 16px; box-shadow: var(--shadow-sm);">
+                <div style="font-size: 12px; color: #c2410c; font-weight: 700; text-transform: uppercase;">🎖️ Community Badge</div>
+                <div style="font-size: 16px; font-weight: 800; color: #ea580c; margin-top: 8px;">{{ eco_stats.badge }}</div>
+                <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Tier based on pickups completed</div>
+            </div>
 
-    <p>You have not submitted any collection requests yet.</p>
-    
+            <div style="background: white; border: 1px solid #bfdbfe; border-left: 5px solid #3b82f6; border-radius: 10px; padding: 16px; box-shadow: var(--shadow-sm);">
+                <div style="font-size: 12px; color: #1e40af; font-weight: 700; text-transform: uppercase;">⚖️ Diverted from Landfill</div>
+                <div style="font-size: 24px; font-weight: 800, color: #2563eb; margin-top: 4px;">{{ eco_stats.kg_diverted }} kg</div>
+                <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Organic & recyclable stream</div>
+            </div>
 
-{% endif %}
+            <div style="background: white; border: 1px solid #e2e8f0; border-left: 5px solid #10b981; border-radius: 10px; padding: 16px; box-shadow: var(--shadow-sm);">
+                <div style="font-size: 12px; color: #047857; font-weight: 700; text-transform: uppercase;">🌍 Carbon Prevented</div>
+                <div style="font-size: 24px; font-weight: 800; color: #059669; margin-top: 4px;">{{ eco_stats.co2_saved }} kg</div>
+                <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Methane emission reduction</div>
+            </div>
+        </div>
 
-    <a href="/request" class="button">Raise Collection Request</a>
-    <a href="/" class="button">Back to Home</a>
+        <!-- Dynamic Offline Buffer Area (Rendered by offline-sync.js if requests were submitted offline) -->
+        <div id="offline-buffered-list"></div>
 
-    <a href="/user-logout" class="button logout">Logout</a>
+        <!-- Notifications & SMS Alerts History -->
+        {% if notifications %}
+        <div class="notif-card" id="notifications-panel">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+                <h3 style="color: var(--primary); margin: 0;">🔔 Platform Notifications</h3>
+                {% set unread_cnt = notifications | selectattr('is_read', 'equalto', 0) | list | length %}
+                {% if unread_cnt > 0 %}
+                <button type="button" onclick="window.wasteNotifications && window.wasteNotifications.markRead(null).then(() => window.location.reload())"
+                        style="background: #15803d; color: white; border: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;">
+                    Mark All Read ({{ unread_cnt }})
+                </button>
+                {% endif %}
+            </div>
+            {% for n in notifications[:8] %}
+                <div class="notif-item {% if not n['is_read'] %}unread{% endif %}">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <strong style="color: #0f172a; font-size: 14px;">
+                            {% if n["notif_type"] == "postponed" %}🗓️{% elif n["notif_type"] == "approved" %}✅{% else %}⏰{% endif %}
+                            {{ n["title"] }}
+                        </strong>
+                        <span style="font-size: 11.5px; color: #64748b;">{{ n["created_at"] }}</span>
+                    </div>
+                    <div style="font-size: 13.5px; color: #334155; margin-top: 6px;">{{ n["message"] }}</div>
+                </div>
+            {% endfor %}
+        </div>
+        {% endif %}
 
-</div>
+        <!-- Requests History Card -->
+        <div class="requests-card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h3 style="color: var(--primary); margin: 0;">My Collection Requests</h3>
+                <span style="font-size: 13px; color: var(--text-muted);">Total: {{ collection_requests|length }}</span>
+            </div>
 
+            {% if collection_requests %}
+                {% for item in collection_requests %}
+                    <div class="request-item">
+                        <div class="req-info">
+                            <div>
+                                <strong>{{ item["waste_type"] }}</strong>
+                                <span style="font-size: 12px; color: #94a3b8; margin-left: 8px;">#REQ-{{ item["id"] }}</span>
+                            </div>
+                            <div class="req-meta">
+                                📅 Pickup Date: <strong>{{ item["collection_date"] }}</strong>
+                                {% if item["scheduled_time"] %}
+                                    • ⏰ Time: <strong>{{ item["scheduled_time"] }}</strong>
+                                {% endif %}
+                                {% if item["previous_date"] %}
+                                    • <span style="color: #c2410c;">Postponed from {{ item["previous_date"] }}</span>
+                                {% endif %}
+                                {% if item["postponed_reason"] %}
+                                    • <span style="color: #9a3412;">{{ item["postponed_reason"] }}</span>
+                                {% endif %}
+                                {% if item["instructions"] %}
+                                    • Note: <em>"{{ item["instructions"] }}"</em>
+                                {% endif %}
+                                {% if item["sync_source"] == 'offline_buffer' %}
+                                    • <span style="color: #d97706; font-size: 11px;">⚡ Synced from Offline Buffer</span>
+                                {% endif %}
+                            </div>
+                        </div>
+
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            {% if item["status"] == 'Pending' %}
+                                <span class="badge badge-pending">⏳ Pending Review</span>
+                                <form action="/cancel-request/{{ item['id'] }}" method="POST" style="display: inline;" onsubmit="return confirm('Are you sure you want to cancel this pending request?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button type="submit" title="Cancel this request" style="background: none; border: 1px solid #fca5a5; color: #dc2626; padding: 5px 9px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">Cancel</button>
+                                </form>
+                            {% elif item["status"] == 'Postponed' %}
+                                <span class="badge badge-postponed">🗓️ Postponed</span>
+                                <form action="/cancel-request/{{ item['id'] }}" method="POST" style="display: inline;" onsubmit="return confirm('Are you sure you want to cancel this postponed request?');">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                    <button type="submit" title="Cancel this request" style="background: none; border: 1px solid #fca5a5; color: #dc2626; padding: 5px 9px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer;">Cancel</button>
+                                </form>
+                            {% elif item["status"] == 'Approved' %}
+                                <span class="badge badge-approved">✅ Approved &amp; Confirmed</span>
+                            {% elif item["status"] == 'Completed' %}
+                                <span class="badge badge-completed">✅ Completed</span>
+                            {% else %}
+                                <span class="badge">{{ item["status"] }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                {% endfor %}
+            {% else %}
+                <div class="empty-state">
+                    <div style="font-size: 42px; margin-bottom: 10px;">📦</div>
+                    <p>You have not submitted any collection requests yet.</p>
+                    <a href="/request" class="btn-primary" style="margin-top: 10px; display: inline-block;">
+                        Raise Your First Request
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+    </main>
+
+    <footer class="app-footer">
+        <p><span data-i18n="footer_text">Waste Segregation Awareness and Community Collection Helper</span> | {{ current_year }}</p>
+    </footer>
+
+    <script src="/static/js/i18n.js"></script>
+    <script src="/static/js/offline-sync.js"></script>
+    <script src="/static/js/notifications.js"></script>
+    <script src="/static/js/ai-widget.js"></script>
 </body>
 </html>
