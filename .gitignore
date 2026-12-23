@@ -7,3 +7,8 @@ __pycache__/
 *.sqlite3
 .vscode/
 .admin_password.hash
+.admin_password.override.hash
+
+.admin_desktop.token
+database/*.db
+mini-project/

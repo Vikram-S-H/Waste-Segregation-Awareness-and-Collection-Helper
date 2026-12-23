@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Waste Helper">
+  <rect width="64" height="64" rx="16" fill="#f2f6ef"/>
+  <path d="M32 10a22 22 0 1 0 21.3 27.5" fill="none" stroke="#176b4b" stroke-width="5" stroke-linecap="round"/>
+  <path d="m45 11 8 4-1 9" fill="none" stroke="#176b4b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M34 22c-8 0-13 5-13 13 0 6 4 10 10 10 8 0 13-7 13-19-4-3-7-4-10-4Z" fill="#6b9b66"/>
+  <path d="M26 41c4-5 8-8 14-11" fill="none" stroke="#f2f6ef" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

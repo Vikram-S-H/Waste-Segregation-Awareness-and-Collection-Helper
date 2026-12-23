@@ -1,0 +1,24 @@
+Waste Helper — locally stored educational photographs
+
+wet-organic.jpg
+  “Food-scraps-compost.jpg” — Philip Cohen, CC BY 2.0
+  https://commons.wikimedia.org/wiki/File:Food-scraps-compost.jpg
+  https://creativecommons.org/licenses/by/2.0/
+
+dry-recyclables.jpg
+  “Bales of PET bottles closeup.jpg” — Grendelkhan, CC BY-SA 4.0
+  https://commons.wikimedia.org/wiki/File:Bales_of_PET_bottles_closeup.jpg
+  https://creativecommons.org/licenses/by-sa/4.0/
+
+hazardous-batteries.jpg
+  “Motorcycle batteries at a recycling station in Tuntorp, Brastad 2.jpg” — W.carter, CC BY 4.0
+  https://commons.wikimedia.org/wiki/File:Motorcycle_batteries_at_a_recycling_station_in_Tuntorp,_Brastad_2.jpg
+  https://creativecommons.org/licenses/by/4.0/
+
+e-waste.jpg
+  “Electronic junk separation in view of recycling 2.jpg” — Syced, CC0
+  https://commons.wikimedia.org/wiki/File:Electronic_junk_separation_in_view_of_recycling_2.jpg
+
+other-rejects.jpg
+  “Broken glass from non-returnable bottles along the Washington shore” — David Falconer / U.S. EPA, public domain
+  https://commons.wikimedia.org/wiki/File:BROKEN_GLASS_FROM_%22NO-DEPOSIT,_NON-RETURNABLE%22_BOTTLES_ALONG_THE_WASHINGTON_SHORE_OF_THE_COLUMBIA_RIVER_IN_A_PUBLIC..._-_NARA_-_548045.jpg

@@ -3,11 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Submit Collection Request | Waste Helper</title>
+    <title data-i18n="request_page_title">Submit Collection Request | Waste Helper</title>
     
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#15803d">
     <link rel="stylesheet" href="/static/css/modern-theme.css">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/waste-recycling.svg') }}">
     <style>
         .form-card {
             background: white;
@@ -148,7 +149,7 @@
 
     <header class="app-header">
         <a href="/" class="brand-wrapper">
-            <span class="brand-icon">♻️</span>
+            <img class="brand-mark" src="{{ url_for('static', filename='icons/waste-recycling.svg') }}" alt="">
             <div>
                 <div class="brand-title" data-i18n="app_title">Waste Segregation & Collection Helper</div>
                 <div class="brand-subtitle" data-i18n="app_subtitle">Building a cleaner, greener community together</div>
@@ -156,24 +157,12 @@
         </a>
 
         <div class="header-controls">
-            <div class="lang-switcher">
-                <button class="lang-btn active" data-lang="en" onclick="setLanguage('en')">EN</button>
-                <button class="lang-btn" data-lang="hi" onclick="setLanguage('hi')">हिंदी</button>
-                <button class="lang-btn" data-lang="kn" onclick="setLanguage('kn')">ಕನ್ನಡ</button>
-            </div>
             <div id="network-status-container"></div>
         </div>
     </header>
 
-    <nav class="main-nav">
-        <a href="/" data-i18n="nav_home">Home</a>
-        <a href="/awareness" data-i18n="nav_awareness">Awareness</a>
-        <a href="/classification" data-i18n="nav_classification">Classification</a>
-        <a href="/schedules" data-i18n="nav_schedules">Schedules</a>
-        <a href="/request" class="request-cta active" data-i18n="nav_request">♻ Request Collection</a>
-        <a href="/user-dashboard" data-i18n="nav_dashboard">My Dashboard</a>
-        <a href="/user-logout" data-i18n="nav_logout">Logout</a>
-    </nav>
+    {% from "_public_nav.html" import public_nav %}
+{{ public_nav() }}
 
     <main class="page-container">
         <div class="form-card">
@@ -184,13 +173,13 @@
                 Your request is saved immediately. If offline, it buffers locally and auto-uploads once you're reconnected.
             </p>
 
-            <div class="offline-notice">
-                ⚡ <strong>Offline-First Buffer:</strong> Even if your internet disconnects right now, you can safely submit your request. It will be buffered locally and uploaded automatically upon reconnection.
+                <div class="offline-notice">
+                ⚡ <strong data-i18n="request_offline_notice">Offline-First Buffer:</strong> <span data-i18n="request_offline_copy">Even if your internet disconnects right now, you can safely submit your request. It will be buffered locally and uploaded automatically upon reconnection.</span>
             </div>
 
             <!-- Verified Resident Info -->
             <div class="user-summary">
-                <h4>👤 Resident Details (Verified Account)</h4>
+                <h4 data-i18n="resident_details">👤 Resident Details (Verified Account)</h4>
                 <div><strong>Name:</strong> {{ user["name"] }}</div>
                 <div><strong>Mobile:</strong> {{ user["phone"] }}</div>
                 <div><strong>Address:</strong> {{ user["address"] }}</div>
@@ -212,20 +201,20 @@
                     <label for="waste_type" data-i18n="label_waste_type">Type of Waste</label>
                     <select id="waste_type" name="waste_type" class="form-control" required>
                         <option value="" data-i18n="select_waste_type">-- Select Waste Type --</option>
-                        <option value="Wet Waste">🌱 Wet Waste (Biodegradable - Mon, Wed, Fri)</option>
-                        <option value="Dry Waste">♻️ Dry Waste (Recyclable - Tue, Sat)</option>
-                        <option value="Hazardous Waste">⚠️ Hazardous Waste (Batteries/Chemicals - Thu)</option>
+                        <option value="Wet Waste" data-i18n="request_option_wet">🌱 Wet Waste (Biodegradable - Mon, Wed, Fri)</option>
+                        <option value="Dry Waste" data-i18n="request_option_dry">♻️ Dry Waste (Recyclable - Tue, Sat)</option>
+                        <option value="Hazardous Waste" data-i18n="request_option_hazard">⚠️ Hazardous Waste (Batteries/Chemicals - Thu)</option>
                     </select>
                 </div>
 
                 <div class="form-group">
                     <label for="date" data-i18n="label_date">Preferred Collection Date</label>
                     <input type="date" id="date" name="date" class="form-control" required disabled>
-                    <div id="date-message" class="schedule-hint">Please select a waste type first to unlock designated pickup dates.</div>
+                    <div id="date-message" class="schedule-hint" data-i18n="request_pickup_days">Please select a waste type first to unlock designated pickup dates.</div>
                 </div>
 
                 <div class="form-group">
-                    <label>Pickup Location</label>
+                    <label data-i18n="pickup_location">Pickup Location</label>
                     <div id="location-picker-root" class="location-picker-card">
                         <div class="location-actions">
                             <button type="button" id="btn-current-location" class="btn-primary">📍 Detect My Current Location</button>
@@ -313,7 +302,7 @@
                 collectionDate.value = "";
                 collectionDate.disabled = true;
                 if (scheduledTimeInput) scheduledTimeInput.value = "";
-                dateMessage.textContent = "Please select a waste type first.";
+                dateMessage.textContent = window.t ? window.t('date_select_type') : "Please select a waste type first.";
                 return;
             }
 
@@ -327,8 +316,16 @@
             const localToday = new Date(today.getTime() - today.getTimezoneOffset() * 60000).toISOString().split("T")[0];
             collectionDate.min = localToday;
 
-            const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-            dateMessage.textContent = "Available pickup days: " + allowedDays.map(d => dayNames[d]).join(", ") + " • Time: " + (collectionTimes[selectedWaste] || "") + " (Requests unapproved 1 day prior auto-postpone).";
+            const lang = window.getCurrentLanguage ? window.getCurrentLanguage() : (localStorage.getItem('waste_helper_lang') || 'en');
+            const localizedDays = {
+                en: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+                hi: ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"],
+                kn: ["ಭಾನುವಾರ", "ಸೋಮವಾರ", "ಮಂಗಳವಾರ", "ಬುಧವಾರ", "ಗುರುವಾರ", "ಶುಕ್ರವಾರ", "ಶನಿವಾರ"]
+            };
+            const days = allowedDays.map((day) => localizedDays[lang][day]).join(", ");
+            dateMessage.textContent = window.t
+                ? window.t('date_available_template', { days, time: collectionTimes[selectedWaste] || '' })
+                : `Available pickup days: ${days} • Time: ${collectionTimes[selectedWaste] || ''} (Requests unapproved 1 day prior auto-postpone).`;
         }
 
         collectionDate.addEventListener("change", function () {
@@ -337,12 +334,17 @@
             const allowedDays = collectionDays[wasteType.value];
 
             if (allowedDays && !allowedDays.includes(selectedDate.getDay())) {
-                alert("The selected date does not match the pickup schedule for this waste type. Please choose a valid collection day.");
+                alert(window.t ? window.t('date_mismatch') : "The selected date does not match the pickup schedule for this waste type. Please choose a valid collection day.");
                 this.value = "";
             }
         });
 
         wasteType.addEventListener("change", updateCalendar);
+        window.addEventListener('languageChanged', () => {
+            const selectedDate = collectionDate.value;
+            updateCalendar();
+            collectionDate.value = selectedDate;
+        });
 
         (function () {
             const params = new URLSearchParams(window.location.search);

@@ -3,7 +3,7 @@ import io
 import os
 from datetime import date
 from flask import Flask, request, jsonify, session, Response
-from config import ADMIN_SESSION_SECRET, ADMIN_USERNAME, ADMIN_PASSWORD_HASH
+from config import ADMIN_SESSION_SECRET, ADMIN_USERNAME, ADMIN_PASSWORD_HASH, ADMIN_PASSWORD_OVERRIDE_FILE
 from database import (
     get_connection,
     get_admin_analytics,
@@ -312,7 +312,7 @@ def admin_change_password():
         return jsonify({"success": False, "message": "New password must contain at least 12 characters"}), 400
 
     new_hash = generate_password_hash(new_password)
-    hash_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".admin_password.hash")
+    hash_file = ADMIN_PASSWORD_OVERRIDE_FILE
     with open(hash_file, "w", encoding="utf-8") as password_file:
         password_file.write(new_hash)
 

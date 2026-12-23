@@ -1,0 +1,4 @@
+# Minimal dependencies for the hosted Flask website
+Flask>=3.0,<4
+Werkzeug>=3.0,<4
+gunicorn>=23.0,<24

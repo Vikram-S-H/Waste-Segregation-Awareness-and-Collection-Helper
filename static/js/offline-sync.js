@@ -36,6 +36,8 @@ class OfflineSyncEngine {
       this.showToast('You are offline. Offline Buffer is active.', 'warning');
     });
 
+    window.addEventListener('languageChanged', () => this.updateStatusBadge());
+
     // Initial check
     document.addEventListener('DOMContentLoaded', async () => {
       await this.resolveSessionState();
@@ -167,12 +169,12 @@ class OfflineSyncEngine {
     }
 
     pillContainer.innerHTML = `
-      <div id="connection-pill" class="status-pill ${this.isOnline ? 'online' : 'offline'}" title="Network Connection Status">
+      <div id="connection-pill" class="status-pill ${this.isOnline ? 'online' : 'offline'}" title="${window.t ? window.t('network_status') : 'Network Connection Status'}">
         <span class="status-dot"></span>
-        <span id="connection-text">${this.isOnline ? 'Online' : 'Offline Buffer'}</span>
+        <span id="connection-text">${window.t ? window.t(this.isOnline ? 'status_online' : 'status_offline') : (this.isOnline ? 'Online' : 'Offline Buffer')}</span>
       </div>
-      <button id="manual-sync-btn" class="sync-pill-btn" style="display: none;" onclick="window.offlineEngine.syncBufferedRequests(true)">
-        🔄 Sync (<span id="buffer-count">0</span>)
+      <button id="manual-sync-btn" class="sync-pill-btn" style="display: none;" title="${window.t ? window.t('sync_now') : 'Sync Now'}" onclick="window.offlineEngine.syncBufferedRequests(true)">
+        🔄 ${window.t ? window.t('sync_now') : 'Sync'} (<span id="buffer-count">0</span>)
       </button>
     `;
   }
@@ -188,13 +190,13 @@ class OfflineSyncEngine {
     if (pill && text) {
       if (this.isSyncing) {
         pill.className = 'status-pill syncing';
-        text.textContent = 'Syncing...';
+        text.textContent = window.t ? window.t('status_syncing') : 'Syncing...';
       } else if (this.isOnline) {
         pill.className = 'status-pill online';
-        text.textContent = 'Online';
+        text.textContent = window.t ? window.t('status_online') : 'Online';
       } else {
         pill.className = 'status-pill offline';
-        text.textContent = 'Offline Buffer';
+        text.textContent = window.t ? window.t('status_offline') : 'Offline Buffer';
       }
     }
 
@@ -240,7 +242,8 @@ class OfflineSyncEngine {
         if (result.success) {
           const syncedUuids = result.synced.map(s => s.client_uuid).concat(result.skipped || []);
           this.removeSyncedRequests(syncedUuids);
-          this.showToast(`✅ Successfully synced ${result.synced.length} request(s) to the cloud!`, 'success');
+          const syncedMessage = window.t ? window.t('sync_success_count', { count: result.synced.length }) : `✅ Successfully synced ${result.synced.length} request(s) to the cloud!`;
+          this.showToast(syncedMessage, 'success');
           // If on dashboard, reload to display updated records
           if (window.location.pathname.includes('dashboard')) {
             setTimeout(() => window.location.reload(), 1200);
@@ -366,17 +369,17 @@ class OfflineSyncEngine {
     box.innerHTML = `
       <div style="text-align: center; padding: 25px;">
         <div style="font-size: 52px; margin-bottom: 15px;">📦 ⚡</div>
-        <h2 style="color: #15803d; margin-bottom: 10px;">Saved in Offline Buffer!</h2>
+        <h2 style="color: #15803d; margin-bottom: 10px;" data-i18n="offline_saved_title">Saved in Offline Buffer!</h2>
         <p style="color: #374151; font-size: 15px; line-height: 1.6; margin-bottom: 15px;">
           Your collection request &amp; pickup location have been securely buffered locally on this device.<br>
-          <strong>Temporary Tracking ID:</strong> <code>${this.escapeHtml(item.client_uuid)}</code><br>
+          <strong data-i18n="offline_tracking_id">Temporary Tracking ID:</strong> <code>${this.escapeHtml(item.client_uuid)}</code><br>
           <span style="font-size: 13px; color: #0f766e;">${locSummary}</span>
         </p>
         <div style="background: #fef3c7; border: 1px solid #fde047; padding: 12px; border-radius: 8px; color: #92400e; font-size: 14px; margin-bottom: 20px;">
-          🌐 <strong>Auto-Sync Enabled:</strong> As soon as this device reconnects to the internet, your request and coordinates will automatically upload to the community server.
+          🌐 <strong data-i18n="offline_auto_sync">Auto-Sync Enabled:</strong> <span data-i18n="offline_auto_sync_copy">As soon as this device reconnects to the internet, your request and coordinates will automatically upload to the community server.</span>
         </div>
         <a href="/user-dashboard" style="display: inline-block; background: #15803d; color: white; padding: 12px 24px; border-radius: 8px; text-decoration: none; font-weight: bold;">
-          Go to User Dashboard
+          <span data-i18n="offline_dashboard_link">Go to User Dashboard</span>
         </a>
       </div>
     `;
@@ -399,25 +402,25 @@ class OfflineSyncEngine {
       <div style="background: #fffbeb; border: 1px solid #fef3c7; border-left: 5px solid #f59e0b; padding: 16px; border-radius: 8px; margin-bottom: 25px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
           <h3 style="margin: 0; color: #92400e; font-size: 16px;">
-            ⏳ Offline Queued Requests (${buffer.length})
+            ⏳ <span data-i18n="offline_queued_requests">Offline Queued Requests</span> (${buffer.length})
           </h3>
           <button onclick="window.offlineEngine.syncBufferedRequests(true)" style="background: #f59e0b; color: white; border: none; padding: 6px 14px; border-radius: 6px; font-weight: bold; cursor: pointer;">
-            Sync All Now
+            <span data-i18n="offline_sync_all">Sync All Now</span>
           </button>
         </div>
         <p style="font-size: 13px; color: #78350f; margin-bottom: 12px;">
-          These requests were submitted while offline and will automatically upload when internet is detected.
+          <span data-i18n="offline_queued_copy">These requests were submitted while offline and will automatically upload when internet is detected.</span>
         </p>
         <div style="display: flex; flex-direction: column; gap: 10px;">
           ${buffer.map(item => `
             <div style="background: white; border: 1px solid #fde68a; padding: 12px; border-radius: 6px; font-size: 14px;">
-              <strong>${this.escapeHtml(item.waste_type)}</strong> | Date: <strong>${this.escapeHtml(item.collection_date)}</strong>
+              <strong>${this.escapeHtml(item.waste_type)}</strong> | <span data-i18n="offline_date_label">Date:</span> <strong>${this.escapeHtml(item.collection_date)}</strong>
               <div style="color: #0f766e; font-size: 12px; margin-top: 4px;">
                 ${(item.latitude && item.longitude) ? `📍 Pin: ${Number(item.latitude).toFixed(5)}, ${Number(item.longitude).toFixed(5)}` : '🏠 Registered Address'}
                 ${item.location_label ? ` • ${this.escapeHtml(item.location_label)}` : ''}
               </div>
               <div style="color: #6b7280; font-size: 12px; margin-top: 4px;">
-                Note: ${this.escapeHtml(item.instructions || 'None')} • ID: <code>${this.escapeHtml(item.client_uuid)}</code>
+                <span data-i18n="offline_note_label">Note:</span> ${this.escapeHtml(item.instructions || (window.t ? window.t('none') : 'None'))} • ID: <code>${this.escapeHtml(item.client_uuid)}</code>
               </div>
             </div>
           `).join('')}
@@ -456,7 +459,7 @@ class OfflineSyncEngine {
       align-items: center;
       gap: 10px;
     `;
-    toast.textContent = message;
+    toast.textContent = window.translateText ? window.translateText(message) : message;
     container.appendChild(toast);
 
     setTimeout(() => {

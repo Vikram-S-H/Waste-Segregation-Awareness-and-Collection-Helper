@@ -3,17 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Waste Awareness | Waste Helper</title>
+    <title data-i18n="awareness_page_title">Waste Awareness | Waste Helper</title>
     
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#15803d">
     <link rel="stylesheet" href="/static/css/modern-theme.css">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/waste-recycling.svg') }}">
 </head>
 <body>
 
     <header class="app-header">
         <a href="/" class="brand-wrapper">
-            <span class="brand-icon">🌱</span>
+            <img class="brand-mark" src="{{ url_for('static', filename='icons/waste-recycling.svg') }}" alt="">
             <div>
                 <div class="brand-title" data-i18n="app_title">Waste Segregation & Collection Helper</div>
                 <div class="brand-subtitle" data-i18n="app_subtitle">Building a cleaner, greener community together</div>
@@ -21,86 +22,54 @@
         </a>
 
         <div class="header-controls">
-            <div class="lang-switcher">
-                <button class="lang-btn active" data-lang="en" onclick="setLanguage('en')">EN</button>
-                <button class="lang-btn" data-lang="hi" onclick="setLanguage('hi')">हिंदी</button>
-                <button class="lang-btn" data-lang="kn" onclick="setLanguage('kn')">ಕನ್ನಡ</button>
-            </div>
             <div id="network-status-container"></div>
         </div>
     </header>
 
-    <nav class="main-nav">
-        <a href="/" data-i18n="nav_home">Home</a>
-        <a href="/awareness" class="active" data-i18n="nav_awareness">Awareness</a>
-        <a href="/classification" data-i18n="nav_classification">Classification</a>
-        <a href="/schedules" data-i18n="nav_schedules">Schedules</a>
-        <a href="/request" class="request-cta" data-i18n="nav_request">♻ Request Collection</a>
-        
-        {% if is_user_logged_in %}
-            <a href="/user-dashboard" data-i18n="nav_dashboard">My Dashboard</a>
-            <a href="/user-logout" data-i18n="nav_logout">Logout</a>
-        {% else %}
-            <a href="/user-login" data-i18n="nav_login">Login</a>
-            <a href="/register" data-i18n="nav_register">Register</a>
-        {% endif %}
-    </nav>
+    {% from "_public_nav.html" import public_nav %}
+{{ public_nav() }}
 
     <main class="page-container">
         <div class="hero-box" style="padding: 30px 25px; margin-bottom: 25px;">
             <h1 data-i18n="card_awareness_title">🌱 Waste Awareness & Sustainable Habits</h1>
             <p style="margin-bottom: 0;">
-                Waste segregation at the source prevents 80% of municipal garbage from filling open landfills. Segregation allows organics to become nutrient-rich compost and recyclables to re-enter the circular economy.
+                Separating waste at source keeps organics available for composting, protects recyclable materials from contamination, and reduces the volume of residual waste sent to landfill.
             </p>
         </div>
 
-        <h2 style="color: var(--primary); margin-bottom: 18px; font-size: 22px;">The Four Main Waste Streams</h2>
+        <h2 style="color: var(--primary); margin-bottom: 18px; font-size: 22px;">Explore the waste streams</h2>
 
-        <div class="cards-grid">
-            <div class="feature-card" style="border-top: 4px solid #16a34a;">
-                <h3>🌱 Wet Waste (Biodegradable)</h3>
-                <p>Organic kitchen and garden materials that decompose naturally over time.</p>
-                <p style="font-size: 13.5px; color: #374151;">
-                    <strong>Examples:</strong> Fruit/vegetable peels, leftover cooked food, eggshells, tea leaves, fallen leaves, floral offerings.
-                </p>
-                <div style="background: #f0fdf4; padding: 10px; border-radius: 6px; font-size: 13px; color: #166534; font-weight: 600;">
-                    Disposal: Green Bin / Home Compost
-                </div>
-            </div>
-
-            <div class="feature-card" style="border-top: 4px solid #2563eb;">
-                <h3>♻️ Dry Waste (Recyclable)</h3>
-                <p>Inorganic materials that can be remanufactured into useful secondary products.</p>
-                <p style="font-size: 13.5px; color: #374151;">
-                    <strong>Examples:</strong> Cardboard boxes, newspapers, magazines, clean plastics, glass bottles, aluminium tins, milk packets (rinsed & dried).
-                </p>
-                <div style="background: #eff6ff; padding: 10px; border-radius: 6px; font-size: 13px; color: #1e40af; font-weight: 600;">
-                    Disposal: Blue Bin (Clean & Dry)
-                </div>
-            </div>
-
-            <div class="feature-card" style="border-top: 4px solid #dc2626;">
-                <h3>⚠️ Hazardous Waste</h3>
-                <p>Toxic, flammable, corrosive, or dangerous items requiring specialized disposal.</p>
-                <p style="font-size: 13.5px; color: #374151;">
-                    <strong>Examples:</strong> Household batteries, paint cans, solvent chemicals, pesticide bottles, fluorescent bulbs/tubes, expired pharmaceuticals.
-                </p>
-                <div style="background: #fef2f2; padding: 10px; border-radius: 6px; font-size: 13px; color: #991b1b; font-weight: 600;">
-                    Disposal: Designated Red/Hazard Box
-                </div>
-            </div>
-
-            <div class="feature-card" style="border-top: 4px solid #6b7280;">
-                <h3>🗑️ Non-Recyclable & Sanitary</h3>
-                <p>Residual items that cannot be mechanically recycled in municipal recovery centers.</p>
-                <p style="font-size: 13.5px; color: #374151;">
-                    <strong>Examples:</strong> Thermocol packaging, soiled diapers, sanitary napkins, contaminated food wrappers, broken ceramics.
-                </p>
-                <div style="background: #f9fafb; padding: 10px; border-radius: 6px; font-size: 13px; color: #374151; font-weight: 600;">
-                    Disposal: Wrap securely in newspaper
-                </div>
-            </div>
+        <div class="waste-cards-grid">
+            <button type="button" class="waste-card" data-waste="wet" aria-haspopup="dialog">
+                <img src="{{ url_for('static', filename='images/wet-organic.jpg') }}" alt="Food scraps and garden matter being composted" loading="lazy">
+                <span class="waste-card-content"><span class="waste-card-kicker">Green bin · organic</span><strong>Wet &amp; organic waste</strong><span>Kitchen scraps and garden trimmings suitable for composting.</span><span class="waste-card-link">View disposal guide</span></span>
+            </button>
+            <button type="button" class="waste-card" data-waste="dry" aria-haspopup="dialog">
+                <img src="{{ url_for('static', filename='images/dry-recyclables.jpg') }}" alt="Plastic bottles sorted for recycling" loading="lazy">
+                <span class="waste-card-content"><span class="waste-card-kicker">Blue bin · recyclable</span><strong>Dry recyclables</strong><span>Clean packaging, paper, containers, and other recoverable materials.</span><span class="waste-card-link">View disposal guide</span></span>
+            </button>
+            <button type="button" class="waste-card" data-waste="hazardous" aria-haspopup="dialog">
+                <img src="{{ url_for('static', filename='images/hazardous-batteries.jpg') }}" alt="Used batteries at a dedicated recycling collection point" loading="lazy">
+                <span class="waste-card-content"><span class="waste-card-kicker">Separate · specialist handling</span><strong>Household hazardous waste</strong><span>Batteries, chemicals, lamps, and medicines needing careful handling.</span><span class="waste-card-link">View disposal guide</span></span>
+            </button>
+            <button type="button" class="waste-card" data-waste="ewaste" aria-haspopup="dialog">
+                <img src="{{ url_for('static', filename='images/e-waste.jpg') }}" alt="Electronic components separated for responsible recycling" loading="lazy">
+                <span class="waste-card-content"><span class="waste-card-kicker">E-waste · authorized recycler</span><strong>Electronics &amp; e-waste</strong><span>Devices and electrical items with reusable parts and recoverable metals.</span><span class="waste-card-link">View disposal guide</span></span>
+            </button>
+            <button type="button" class="waste-card" data-waste="reject" aria-haspopup="dialog">
+                <img src="{{ url_for('static', filename='images/other-rejects.jpg') }}" alt="Broken bottle glass illustrating sharp non-recyclable waste" loading="lazy">
+                <span class="waste-card-content"><span class="waste-card-kicker">Residual · wrap safely</span><strong>Sanitary &amp; other rejects</strong><span>Soiled hygiene items and materials not accepted in standard recycling.</span><span class="waste-card-link">View disposal guide</span></span>
+            </button>
         </div>
+
+        <dialog class="waste-detail-dialog" id="waste-detail-dialog" aria-labelledby="waste-detail-title">
+            <div class="waste-detail-header">
+                <div><span class="waste-card-kicker" id="waste-detail-bin"></span><h2 id="waste-detail-title"></h2></div>
+                <button type="button" class="dialog-close" aria-label="Close category guide">×</button>
+            </div>
+            <div id="waste-detail-content" class="waste-detail-content"></div>
+            <div class="waste-detail-footer"><a id="waste-detail-action" class="btn-primary" href="{{ url_for('schedules') }}">View collection schedules</a></div>
+        </dialog>
 
         <!-- 3Rs Guide Banner -->
         <div style="background: white; border-radius: var(--radius); padding: 25px; box-shadow: var(--shadow-sm); border: 1px solid #e2e8f0; margin-bottom: 30px;">
@@ -113,6 +82,90 @@
             </ul>
         </div>
     </main>
+
+    <script>
+        (() => {
+            const details = {
+                wet: {
+                    title: 'Wet & organic waste', bin: 'Green bin · biodegradable',
+                    sections: [
+                        ['Definition', 'Biodegradable food and garden materials that break down into compost when kept separate from plastics and chemicals.'],
+                        ['Common examples', 'Fruit and vegetable peels, leftover food, tea leaves, coffee grounds, eggshells, flowers, and garden trimmings.'],
+                        ['Correct disposal', 'Use the green wet-waste bin or a suitable home/community compost system. Keep it separate from dry and hazardous waste.'],
+                        ['Preparation', 'Drain excess liquid, remove packaging, and place scraps directly in the bin rather than a plastic bag.'],
+                        ['Environmental impact', 'Separate organics can become useful compost; mixed food waste creates odour and contaminates recyclable materials.'],
+                        ['Collection', 'Monday, Wednesday, and Friday · 7:00–9:00 AM.']
+                    ], action: "{{ url_for('collection_request') }}?waste_type=Wet+Waste", actionText: 'Request wet-waste collection'
+                },
+                dry: {
+                    title: 'Dry recyclable waste', bin: 'Blue bin · clean and dry',
+                    sections: [
+                        ['Definition', 'Recoverable materials that can be sorted and processed again when they are clean, dry, and not mixed with food or hazardous residue.'],
+                        ['Common examples', 'Paper, cardboard, clean plastic bottles and containers, metal cans, glass jars, and rinsed milk packets.'],
+                        ['Correct disposal', 'Place accepted materials in the blue dry-waste bin or hand them to an authorized recycling collector. Reuse or donate items first when practical.'],
+                        ['Preparation', 'Empty containers, rinse away food residue, dry completely, and flatten cardboard. Keep soiled or laminated packaging separate.'],
+                        ['Environmental impact', 'Good sorting keeps materials in circulation and reduces contamination that can send otherwise recyclable loads to landfill.'],
+                        ['Collection', 'Tuesday and Saturday · 9:00–11:00 AM.']
+                    ], action: "{{ url_for('collection_request') }}?waste_type=Dry+Waste", actionText: 'Request dry-waste collection'
+                },
+                hazardous: {
+                    title: 'Household hazardous waste', bin: 'Keep separate · authorized handling',
+                    sections: [
+                        ['Definition', 'Household products or materials that can be toxic, corrosive, flammable, reactive, or harmful to collection workers and the environment.'],
+                        ['Common examples', 'Loose batteries, paint and solvent containers, pesticides, fluorescent lamps, and expired medicines.'],
+                        ['Correct disposal', 'Never place these in wet or dry bins or pour chemicals into drains. Hand them to an authorized hazardous-waste collector.'],
+                        ['Preparation', 'Keep substances sealed in their original labelled containers. Tape exposed battery terminals; do not open, crush, or mix chemicals.'],
+                        ['Environmental impact', 'Unsafe disposal can release toxic substances into soil and water and expose people handling mixed waste.'],
+                        ['Collection', 'Thursday · 10:00 AM–12:00 PM; confirm special items with the local collector before handover.']
+                    ], action: "{{ url_for('collection_request') }}?waste_type=Hazardous+Waste", actionText: 'Request hazardous-waste collection'
+                },
+                ewaste: {
+                    title: 'Electronics & e-waste', bin: 'E-waste · authorized recycler',
+                    sections: [
+                        ['Definition', 'Discarded electrical or electronic equipment and accessories containing reusable components and materials that require specialist recovery.'],
+                        ['Common examples', 'Phones, computers, chargers, cables, routers, small appliances, and circuit boards.'],
+                        ['Correct disposal', 'Keep devices intact and use an authorized e-waste collection or take-back service; never put electronics in household bins.'],
+                        ['Preparation', 'Back up and erase personal data where possible. Do not remove or damage batteries; tape exposed terminals and keep items dry.'],
+                        ['Environmental impact', 'Responsible recovery reduces demand for new raw materials and prevents unsafe handling of metals and batteries.'],
+                        ['Collection', 'Thursday · 10:00 AM–12:00 PM with hazardous collection; ask the collector about large appliances.']
+                    ], action: "{{ url_for('collection_request') }}?waste_type=Hazardous+Waste", actionText: 'Request e-waste collection'
+                },
+                reject: {
+                    title: 'Sanitary & other rejects', bin: 'Residual · keep wrapped and separate',
+                    sections: [
+                        ['Definition', 'Soiled, composite, or sharp household waste that is not suitable for composting or standard material-recycling streams.'],
+                        ['Common examples', 'Used diapers and sanitary products, contaminated tissues, broken ceramics, mirrors, and certain multilayer wrappers.'],
+                        ['Correct disposal', 'Keep separate from wet and dry recycling and follow local residual-waste collection instructions. Do not flush sanitary items.'],
+                        ['Preparation', 'Seal soiled hygiene waste in a suitable bag. Wrap broken glass or ceramics in sturdy cardboard or thick paper and mark it as sharp.'],
+                        ['Environmental impact', 'Separation protects workers from injury and prevents contamination of compost and recyclable materials.'],
+                        ['Collection', 'Follow the local reject-waste guidance; this stream has no separate pickup type in the current request form.']
+                    ], action: "{{ url_for('schedules') }}", actionText: 'Review collection schedules'
+                }
+            };
+            const dialog = document.getElementById('waste-detail-dialog');
+            const content = document.getElementById('waste-detail-content');
+            document.querySelectorAll('.waste-card').forEach((card) => card.addEventListener('click', () => {
+                const item = details[card.dataset.waste];
+                if (!item) return;
+                document.getElementById('waste-detail-title').textContent = item.title;
+                document.getElementById('waste-detail-bin').textContent = item.bin;
+                content.replaceChildren(...item.sections.map(([heading, copy]) => {
+                    const section = document.createElement('section');
+                    const title = document.createElement('h3');
+                    const paragraph = document.createElement('p');
+                    title.textContent = heading;
+                    paragraph.textContent = copy;
+                    section.append(title, paragraph);
+                    return section;
+                }));
+                const action = document.getElementById('waste-detail-action');
+                action.href = item.action;
+                action.textContent = item.actionText;
+                dialog.showModal();
+            }));
+            dialog.querySelector('.dialog-close').addEventListener('click', () => dialog.close());
+        })();
+    </script>
 
     <footer class="app-footer">
         <p><span data-i18n="footer_text">Waste Segregation Awareness and Community Collection Helper</span> | {{ current_year }}</p>

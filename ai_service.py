@@ -1,21 +1,5 @@
-import json
-import os
 import re
-import urllib.error
-import urllib.request
 
-from config import (
-    AI_PROVIDER,
-    CLAUDE_API_KEY,
-    GEMINI_API_KEY,
-    LOCAL_AI_MODEL,
-    LOCAL_AI_URL,
-    OPENAI_API_KEY,
-)
-
-# ==============================================================================
-# Application & Process FAQs (routed first only when clearly process/app queries)
-# ==============================================================================
 FAQ_RESPONSES = {
     "pickup": {
         "en": (
@@ -77,9 +61,8 @@ FAQ_RESPONSES = {
 }
 
 # ==============================================================================
-# Compact Built-in EcoBot Seed & Offline Fallback
-# (AI handles general/novel classification; this small seed guarantees known items
-# and offline resilience without maintaining a bloated manual catalog.)
+# Built-in multilingual waste knowledge catalogue
+# Known materials are matched conservatively; unfamiliar items trigger a clarification request.
 # ==============================================================================
 KNOWLEDGE_BASE = {
     "wet": {
@@ -220,972 +203,6 @@ MULTI_ITEM_SEED_MARKERS = (
 )
 
 
-def _normalize_lang(lang: str | None) -> str:
-    val = str(lang or "en").strip().lower()
-    return val if val in ("en", "hi", "kn") else "en"
-
-
-def _normalize(text: str | None) -> str:
-    cleaned = str(text or "").lower().strip()
-    cleaned = cleaned.replace("e-waste", "ewaste").replace("e waste", "ewaste")
-    cleaned = (
-        cleaned.replace("lapt0p", "laptop")
-        .replace("labtop", "laptop")
-        .replace("computr", "computer")
-        .replace("batery", "battery")
-        .replace("laptopcharger", "laptop charger")
-    )
-    cleaned = re.sub(r"[^\w\s\-\u0900-\u097f\u0c80-\u0cff]", " ", cleaned)
-    return " ".join(cleaned.split())
-
-
-def _display_name(text: str | None) -> str:
-    words = str(text or "").strip().split()
-    return " ".join(word.capitalize() for word in words) if words else "Unknown Item"
-
-
-def _effective_provider(requested: str | None) -> str:
-    req = str(requested or "").strip().lower()
-    if req in ("local", "ollama", "hybrid", "auto", "claude", "openai", "chatgpt", "gemini"):
-        return req
-    cfg = str(AI_PROVIDER or "local").strip().lower()
-    return cfg if cfg in ("local", "ollama", "hybrid", "auto", "claude", "openai", "chatgpt", "gemini") else "local"
-
-
-def _extract_concrete_items(query: str) -> list[str]:
-    """Finds known concrete waste items in natural-language text (avoiding schedule-FAQ hijack)."""
-    found: list[str] = []
-    remaining = query
-    for marker in MULTI_ITEM_SEED_MARKERS:
-        pattern = (
-            r"(?:^|\b)" + re.escape(marker) + r"(?:\b|$)"
-            if marker.isascii()
-            else re.escape(marker)
-        )
-        if re.search(pattern, remaining):
-            found.append(marker)
-            remaining = re.sub(pattern, " ", remaining)
-    return found
-
-
-def _faq_answer(message: str, lang: str) -> str | None:
-    """
-    Routes clearly application/process questions to FAQs.
-    Concrete waste items must NOT be swallowed by collection-schedule FAQ matching.
-    """
-    query = _normalize(message)
-    if not query:
-        return None
-
-    # App workflow / process questions take precedence even if a word like 'book' appears.
-    if re.search(r"\b(book\s+(a\s+)?(pickup|collection|slot|request)|request\s+(a\s+)?(pickup|collection)|how\s+to\s+request|cancel\s+request)\b", query):
-        return FAQ_RESPONSES["pickup"].get(lang, FAQ_RESPONSES["pickup"]["en"])
-
-    if re.search(r"\b(how\s+to\s+(make\s+)?compost|composting\s+tips|make\s+compost)\b", query):
-        return FAQ_RESPONSES["compost"].get(lang, FAQ_RESPONSES["compost"]["en"])
-
-    if re.search(r"\b(offline|sync|buffer)\b", query) and not _extract_concrete_items(query):
-        return FAQ_RESPONSES["offline"].get(lang, FAQ_RESPONSES["offline"]["en"])
-
-    # Collection-schedule FAQ ONLY when no concrete waste item is being asked about.
-    if _extract_concrete_items(query):
-        return None
-
-    if any(
-        term in query
-        for term in (
-            "schedule", "timing", "timings", "when is", "when are", "collection window",
-            "collected", "कब", "वक्त", "समय", "ವೇಳಾಪಟ್ಟಿ", "ಸಂಗ್ರಹ", "ಕಬ",
-        )
-    ):
-        return FAQ_RESPONSES["schedule"].get(lang, FAQ_RESPONSES["schedule"]["en"])
-
-    return None
-
-
-def _match_seed_category(query: str) -> tuple[str | None, str]:
-    """Matches known seed waste items and modifiers; returns (category_key | None, matched_tip_key)."""
-    if not query:
-        return None, ""
-
-    if any(term in query for term in ("broken mirror", "mirror")):
-        return "non_recyclable", "broken mirror" if "broken mirror" in query else "mirror"
-    if "broken glass" in query:
-        return "non_recyclable", "broken glass"
-    if any(term in query for term in ("cooking oil", "vegetable oil", "frying oil", "used oil")):
-        return "non_recyclable", "cooking oil"
-    if any(term in query for term in ("motor oil", "engine oil")):
-        return "hazardous", ""
-    if "greasy" in query and any(term in query for term in ("cardboard", "pizza box", "paper", "box")):
-        return "non_recyclable", "greasy cardboard"
-    if any(term in query for term in ("silicone", "borosilicate", "pyrex")):
-        tip = "silicone" if "silicone" in query else ("pyrex" if "pyrex" in query else "borosilicate")
-        return "non_recyclable", tip
-
-    for cat_key in ("hazardous", "non_recyclable", "wet", "dry"):
-        for kw in KNOWLEDGE_BASE[cat_key]["keywords"]:
-            pattern = (
-                r"(?:^|\b)" + re.escape(kw) + r"s?(?:\b|$)"
-                if kw.isascii()
-                else re.escape(kw)
-            )
-            if re.search(pattern, query):
-                tip_key = kw if kw in ITEM_SPECIFIC_TIPS else ""
-                return cat_key, tip_key
-
-    return None, ""
-
-
-def _build_classification_payload(
-    item_display: str,
-    category_key: str,
-    lang: str,
-    instructions_override: str = "",
-    tip_key: str = "",
-    confidence: float = 0.9,
-    provider: str = "ecobot-local",
-) -> dict:
-    if category_key not in KNOWLEDGE_BASE:
-        category_key = "dry"
-    profile = KNOWLEDGE_BASE[category_key]
-    category_label = profile["category"].get(lang, profile["category"]["en"])
-    days = profile["days"].get(lang, profile["days"]["en"])
-    instructions = (
-        instructions_override.strip()
-        or ITEM_SPECIFIC_TIPS.get(tip_key, "")
-        or profile["instructions"].get(lang, profile["instructions"]["en"])
-    )
-
-    q_lower = item_display.lower()
-    expert_subcategory = category_label
-    reason = "Classified based on material composition and municipal waste-handling safety."
-    reuse_tip = ""
-    clarifying_question = ""
-
-    if any(t in q_lower for t in ("laptop", "computer", "phone", "mobile", "tablet", "monitor", "tv", "printer", "router", "charger", "e-waste", "ewaste")):
-        expert_subcategory = "E-Waste (Hazardous Electronic Waste)"
-        reason = "Contains circuit boards, heavy metals, or lithium batteries that leach toxins in landfills."
-        reuse_tip = "If still working, consider donating, repairing, or trading in before recycling."
-    elif any(t in q_lower for t in ("diaper", "sanitary", "pad", "tampon", "wet wipe", "mask")):
-        expert_subcategory = "Sanitary / Hygiene Waste"
-        reason = "Contaminated hygiene items cannot be composted or recycled safely and require sealed disposal."
-    elif any(t in q_lower for t in ("medicine", "syringe", "needle", "bandage", "biomedical")):
-        expert_subcategory = "Biomedical / Pharmaceutical Waste"
-        reason = "Poses infection, sharps-injury, or chemical-contamination risks to sanitation workers."
-    elif category_key == "wet":
-        reason = "Organic, biodegradable material that breaks down naturally into nutrient-rich compost."
-        reuse_tip = "Ideal for home or community composting instead of landfilling."
-    elif category_key == "dry":
-        expert_subcategory = "Dry Recyclable Waste"
-        reason = "Clean, dry material that can be sorted and reprocessed into new products."
-        reuse_tip = "Clean containers or wearable items can also be reused or donated."
-    elif category_key == "hazardous":
-        reason = "Contains toxic, flammable, corrosive, or reactive substances requiring authorized handling."
-    elif category_key == "non_recyclable":
-        expert_subcategory = "Non-Recyclable / Residual Waste"
-        reason = "Composite, soiled, or non-recoverable material that contaminates recycling or compost streams."
-
-    if q_lower in ("glass", "oil", "box", "cup", "bag", "bottle"):
-        clarifying_question = (
-            f"Note: If your '{item_display}' is broken, food-soiled, or contaminated with chemicals, handling changes—let me know its exact condition."
-        )
-
-    return {
-        "found": True,
-        "item": item_display,
-        "category": category_label,
-        "expert_category": expert_subcategory,
-        "category_key": category_key,
-        "badge_class": profile["badge_class"],
-        "icon": profile["icon"],
-        "days": days,
-        "collection_window": days,
-        "instructions": instructions,
-        "reason": reason,
-        "reuse_tip": reuse_tip,
-        "clarifying_question": clarifying_question,
-        "local_guidance_note": "Follow local municipal segregation rules if your ward specifies a separate drop-off bin.",
-        "confidence": confidence,
-        "provider": provider,
-    }
-
-
-def _resolve_ollama_model(host: str) -> str:
-    configured = (LOCAL_AI_MODEL or os.getenv("OLLAMA_MODEL", "")).strip()
-    if configured:
-        return configured
-    try:
-        req = urllib.request.Request(f"{host}/api/tags", method="GET")
-        with urllib.request.urlopen(req, timeout=0.6) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            models = data.get("models") or []
-            if models and isinstance(models[0], dict) and models[0].get("name"):
-                return str(models[0]["name"])
-    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError, OSError):
-        pass
-    return "llama3.2"
-
-
-def _build_ai_system_prompt(lang: str) -> str:
-    language_names = {"en": "English", "hi": "Hindi", "kn": "natural Kannada"}
-    language_name = language_names.get(_normalize_lang(lang), "English")
-    return (
-        "You are Waste Helper's senior municipal waste-management expert. Give accurate, practical, safety-first guidance for residents. "
-        f"Reply only in {language_name}. For Kannada, use correct everyday Kannada script and grammar, not English words with Kannada-like spelling. "
-        "Use this structure when applicable: (1) category, (2) preparation steps, (3) disposal or reuse steps, (4) exact collection window, "
-        "and (5) one short follow-up question if important information is missing. Never guess uncertain facts; explain uncertainty briefly. "
-        "When a waste item is mixed or contaminated, state how to separate it safely. Do not encourage dumping, burning, drains, or loose household-bin disposal for hazardous or sanitary waste. "
-        "Classify items into exactly one municipal stream: wet (green); dry (blue); hazardous/e-waste (Thursday); or non-recyclable/special waste. "
-        "Use local project schedules: Wet Waste Monday, Wednesday and Friday 7:00-9:00 AM; Dry Waste Tuesday and Saturday 9:00-11:00 AM; "
-        "Hazardous/E-Waste Thursday 10:00 AM-12:00 PM. If local municipal rules may differ, say to confirm with the local collector."
-    )
-
-
-def _expert_suggestions(lang: str, item: str = "") -> list[str]:
-    lang = _normalize_lang(lang)
-    if lang == "kn":
-        return [
-            "ಇದನ್ನು ಹೇಗೆ ಬೇರ್ಪಡಿಸುವುದು?",
-            "ಇದಕ್ಕಾಗಿ ಸಂಗ್ರಹಣಾ ದಿನ ಯಾವುದು?",
-            "ಸುರಕ್ಷಿತವಾಗಿ ಪ್ಯಾಕ್ ಮಾಡುವ ವಿಧಾನ",
-        ]
-    if lang == "hi":
-        return [
-            "इसे अलग कैसे करें?",
-            "इसके लिए संग्रह का दिन कौन-सा है?",
-            "इसे सुरक्षित तरीके से पैक करें",
-        ]
-    return [
-        "How should I prepare this?",
-        "When is collection day?",
-        "How do I pack it safely?",
-    ]
-
-
-def _smart_suggestions(message: str, lang: str) -> list[str]:
-    lang = _normalize_lang(lang)
-    q = _normalize(message)
-    if lang == "kn":
-        if re.search(r"battery|batteries|ಬ್ಯಾಟರಿ", q):
-            return ["ಬ್ಯಾಟರಿಯನ್ನು ಹೇಗೆ ಪ್ಯಾಕ್ ಮಾಡುವುದು?", "ಸಂಗ್ರಹಣೆ ದಿನ ಯಾವುದು?", "ಸುರಕ್ಷಿತ ವಿಲೇವಾರಿ ಕೇಂದ್ರ ಎಲ್ಲಿ?"]
-        if re.search(r"plastic|bottle|ಪ್ಲಾಸ್ಟಿಕ್|ಬಾಟಲ್", q):
-            return ["ಬಾಟಲ್‌ಗಳನ್ನು ತೊಳೆಯುವುದು ಹೇಗೆ?", "ಲೇಬಲ್ ಅಥವಾ ಮುಚ್ಚಳ ಬೇರ್ಪಡಿಸುವುದೇ?", "ಒಣ ಕಸ ಸಂಗ್ರಹ ದಿನ ಯಾವುದು?"]
-        if re.search(r"food|kitchen|banana|ಹಣ್ಣು|ಆಹಾರ|ಅಡುಗೆ", q):
-            return ["ಗೊಬ್ಬರ ತಯಾರಿಸಬಹುದೇ?", "ಪ್ಲಾಸ್ಟಿಕ್ ಚೀಲ ಬಳಸಬಹುದೇ?", "ಹಸಿ ಕಸ ಸಂಗ್ರಹ ಸಮಯ ಯಾವುದು?"]
-        if re.search(r"computer|phone|mobile|laptop|ಕಂಪ್ಯೂಟರ್|ಮೊಬೈಲ್|ಲ್ಯಾಪ್ಟಾಪ್", q):
-            return ["ಡೇಟಾ ಅಳಿಸಬೇಕೇ?", "ಬ್ಯಾಟರಿ ತೆಗೆಯಬೇಕೇ?", "ಇ-ತ್ಯಾಜ್ಯ ವಿಲೇವಾರಿ ಹೇಗೆ?"]
-        return ["ಈ ವಸ್ತುವನ್ನು ಹೇಗೆ ಬೇರ್ಪಡಿಸುವುದು?", "ಸಂಗ್ರಹಣೆ ದಿನ ಯಾವುದು?", "ಸುರಕ್ಷಿತವಾಗಿ ಪ್ಯಾಕ್ ಮಾಡುವ ವಿಧಾನ"]
-    if lang == "hi":
-        if re.search(r"battery|बैटरी", q):
-            return ["बैटरी को सुरक्षित पैक कैसे करें?", "संग्रह का दिन कौन-सा है?", "सूजी हुई बैटरी में क्या करें?"]
-        if re.search(r"plastic|bottle|प्लास्टिक|बोतल", q):
-            return ["बोतल धोकर सुखाएं?", "ढक्कन अलग करना है?", "सूखा-कचरा संग्रह कब है?"]
-        if re.search(r"food|kitchen|खाना|किचन", q):
-            return ["क्या इसे कंपोस्ट कर सकते हैं?", "प्लास्टिक बैग हटाना है?", "गीला-कचरा समय क्या है?"]
-        return ["इस वस्तु को अलग कैसे करें?", "संग्रह का दिन कौन-सा है?", "इसे सुरक्षित तरीके से पैक करें"]
-    if re.search(r"battery|batteries", q):
-        return ["How should I pack the battery?", "When should I hand it over?", "What if the battery is swollen?"]
-    if re.search(r"plastic|bottle|cardboard|milk packet", q):
-        return ["Should I rinse and dry it?", "Should labels or caps be removed?", "What is the dry-waste collection day?"]
-    if re.search(r"food|kitchen|banana|organic|compost", q):
-        return ["Can I compost this at home?", "Should I use a plastic bag?", "What is the wet-waste collection time?"]
-    if re.search(r"computer|phone|mobile|laptop|e-waste", q):
-        return ["Should personal data be wiped?", "Should the battery be removed?", "How is e-waste handed over?"]
-    return ["How should I prepare this item?", "When is collection day?", "How do I pack it safely?"]
-
-
-def _call_ollama(message: str, lang: str, system_prompt: str | None = None, images: list[str] | None = None, history: list[dict] | None = None) -> str | None:
-    host = (os.getenv("OLLAMA_HOST") or LOCAL_AI_URL or "http://127.0.0.1:11434").rstrip("/")
-    model = (os.getenv("OLLAMA_VISION_MODEL", "").strip() if images else "") or _resolve_ollama_model(host)
-    user_msg: dict = {"role": "user", "content": f"Language={lang}; Query={message}"}
-    if images:
-        user_msg["images"] = images
-
-    conversation_messages = [{"role": "system", "content": system_prompt or _build_ai_system_prompt(lang)}]
-    for turn in (history or [])[-8:]:
-        role = turn.get("role") if isinstance(turn, dict) else None
-        text = str(turn.get("text", "") if isinstance(turn, dict) else "").strip()
-        if role in ("user", "bot") and text:
-            conversation_messages.append({"role": "user" if role == "user" else "assistant", "content": text[:800]})
-    conversation_messages.append(user_msg)
-
-    payload = json.dumps({
-        "model": model,
-        "stream": False,
-        "messages": conversation_messages,
-    }).encode("utf-8")
-
-    req = urllib.request.Request(
-        f"{host}/api/chat",
-        data=payload,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=1.5) as response:
-            data = json.loads(response.read().decode("utf-8"))
-            content = data.get("message", {}).get("content", "")
-            return content.strip() or None
-    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, json.JSONDecodeError, OSError):
-        return None
-
-
-def _call_cloud_ai(message: str, lang: str, provider: str, history: list[dict] | None = None) -> tuple[str | None, str]:
-    """Optional cloud AI fallbacks when keys are explicitly configured."""
-    claude_key = os.getenv("CLAUDE_API_KEY") or CLAUDE_API_KEY
-    openai_key = os.getenv("OPENAI_API_KEY") or OPENAI_API_KEY
-    gemini_key = os.getenv("GEMINI_API_KEY") or GEMINI_API_KEY
-
-    if provider in ("claude", "hybrid", "auto") and claude_key:
-        try:
-            payload = json.dumps({
-                "model": "claude-3-5-haiku-latest",
-                "max_tokens": 280,
-                "system": _build_ai_system_prompt(lang),
-                "messages": [{"role": "user", "content": message}],
-            }).encode("utf-8")
-            req = urllib.request.Request(
-                "https://api.anthropic.com/v1/messages",
-                data=payload,
-                headers={
-                    "Content-Type": "application/json",
-                    "x-api-key": claude_key,
-                    "anthropic-version": "2023-06-01",
-                },
-            )
-            with urllib.request.urlopen(req, timeout=4) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                text = data.get("content", [{}])[0].get("text", "").strip()
-                if text:
-                    return text, "claude"
-        except Exception:
-            pass
-
-    if provider in ("openai", "chatgpt", "hybrid", "auto") and openai_key:
-        try:
-            payload = json.dumps({
-                "model": "gpt-4o-mini",
-                "messages": [
-                    {"role": "system", "content": _build_ai_system_prompt(lang)},
-                    {"role": "user", "content": message},
-                ],
-                "max_tokens": 280,
-            }).encode("utf-8")
-            req = urllib.request.Request(
-                "https://api.openai.com/v1/chat/completions",
-                data=payload,
-                headers={
-                    "Content-Type": "application/json",
-                    "Authorization": f"Bearer {openai_key}",
-                },
-            )
-            with urllib.request.urlopen(req, timeout=4) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                text = data.get("choices", [{}])[0].get("message", {}).get("content", "").strip()
-                if text:
-                    return text, "openai"
-        except Exception:
-            pass
-
-    if provider in ("gemini", "hybrid", "auto") and gemini_key:
-        try:
-            model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
-            prompt = f"{_build_ai_system_prompt(lang)}\n\nUser query: {message}"
-            payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8")
-            req = urllib.request.Request(url, data=payload, headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=4) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
-                text = data.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text", "").strip()
-                if text:
-                    return text, "gemini"
-        except Exception:
-            pass
-
-    return None, ""
-
-
-def _parse_json_block(raw_text: str | None) -> dict | None:
-    if not raw_text:
-        return None
-    match = re.search(r"\{.*\}", raw_text, re.DOTALL)
-    if not match:
-        return None
-    try:
-        parsed = json.loads(match.group(0))
-        return parsed if isinstance(parsed, dict) else None
-    except json.JSONDecodeError:
-        return None
-
-
-def classify_waste_item(item: str, lang: str = "en", provider: str | None = None) -> dict:
-    """
-    AI-first waste classifier:
-    - Known EcoBot seed items are grounded so they are never misclassified or marked novel.
-    - Unlisted materials/items delegate to Local Ollama AI (and optional cloud fallback),
-      with EcoBot's built-in local classification as the final offline fallback.
-    """
-    lang = _normalize_lang(lang)
-    query = _normalize(item)
-    if not query or not re.search(r"[a-zA-Z0-9\u0900-\u097f\u0c80-\u0cff]", query):
-        return {
-            "found": False,
-            "item": str(item or "").strip() or "Item",
-            "category": "Input Check Required",
-            "category_key": "non_recyclable",
-            "icon": "🤖",
-            "badge_class": "cat-non",
-            "days": "Refer to Weekly Schedule",
-            "collection_window": "Refer to Weekly Schedule",
-            "instructions": "Please enter a valid waste item or material name.",
-            "confidence": 0.0,
-            "provider": "ecobot-built-in",
-        }
-
-    item_name = _display_name(item)
-    matched_cat, tip_key = _match_seed_category(query)
-    if matched_cat:
-        return _build_classification_payload(
-            item_name,
-            matched_cat,
-            lang,
-            tip_key=tip_key,
-            confidence=0.92,
-            provider="ecobot-local",
-        )
-
-    # Item/material is not in the compact seed -> ask AI (Ollama offline-first, then optional cloud)
-    eff_provider = _effective_provider(provider)
-    json_prompt = (
-        f"Classify this waste item/material: '{item}'. Reply ONLY with valid JSON: "
-        '{"category_key": "wet|dry|hazardous|non_recyclable", "instructions": "<concise disposal tip in '
-        + lang
-        + '>"}'
-    )
-    if eff_provider in ("local", "ollama", "hybrid", "auto"):
-        ai_raw = _call_ollama(json_prompt, lang, system_prompt="Return only strict JSON for municipal waste segregation.")
-        parsed = _parse_json_block(ai_raw)
-        if parsed and parsed.get("category_key") in KNOWLEDGE_BASE:
-            return _build_classification_payload(
-                item_name,
-                parsed["category_key"],
-                lang,
-                instructions_override=str(parsed.get("instructions", "")),
-                confidence=0.85,
-                provider="ollama",
-            )
-
-    if eff_provider in ("hybrid", "auto", "claude", "openai", "chatgpt", "gemini"):
-        cloud_raw, cloud_name = _call_cloud_ai(json_prompt, lang, eff_provider)
-        parsed = _parse_json_block(cloud_raw)
-        if parsed and parsed.get("category_key") in KNOWLEDGE_BASE:
-            return _build_classification_payload(
-                item_name,
-                parsed["category_key"],
-                lang,
-                instructions_override=str(parsed.get("instructions", "")),
-                confidence=0.85,
-                provider=cloud_name,
-            )
-
-    # Final online/offline professional fallback: classify by material rules, but never
-    # invent a waste category for greetings or unrelated text.
-    heuristic_cat, heuristic_tip = _professional_heuristic_category(query)
-    if heuristic_cat:
-        specific_tip = ITEM_SPECIFIC_PRO_GUIDANCE.get(heuristic_tip, "")
-        return _build_classification_payload(
-            item_name,
-            heuristic_cat,
-            lang,
-            instructions_override=specific_tip,
-            tip_key=heuristic_tip,
-            confidence=0.72,
-            provider="ecobot-professional",
-        )
-
-    if _is_non_waste_query(query):
-        return {
-            "found": False,
-            "is_waste": False,
-            "item": item_name,
-            "category": "No Waste Item Detected",
-            "category_key": "non_recyclable",
-            "icon": "💬",
-            "badge_class": "cat-non",
-            "days": "No pickup scheduled",
-            "collection_window": "No pickup scheduled",
-            "instructions": "This does not appear to be a waste item. Enter a material or object name (for example, 'battery', 'banana peel', or 'plastic bottle') for disposal guidance.",
-            "confidence": 0.95,
-            "provider": "ecobot-professional",
-        }
-
-    return {
-        "found": False,
-        "is_waste": False,
-        "item": item_name,
-        "category": "Item Needs More Information",
-        "category_key": "non_recyclable",
-        "icon": "🔎",
-        "badge_class": "cat-non",
-        "days": "Refer to municipal guidance",
-        "collection_window": "Refer to municipal guidance",
-        "instructions": "I could not identify this item confidently. Add the material, condition, size, or whether it is electronic, sharp, soiled, or liquid.",
-        "confidence": 0.25,
-        "provider": "ecobot-professional",
-    }
-
-
-def classify_waste_image(image_b64: str, filename: str = "", lang: str = "en", provider: str | None = None) -> dict:
-    """
-    Image-based waste classification:
-    - Uses local Ollama vision model when available.
-    - Falls back to strict known-item filename recognition; never invents waste on empty/random photos.
-    """
-    lang = _normalize_lang(lang)
-    clean_b64 = re.sub(r"^data:image/[a-zA-Z0-9.+-]+;base64,", "", str(image_b64 or "").strip())
-    eff_provider = _effective_provider(provider)
-
-    if clean_b64 and eff_provider in ("local", "ollama", "hybrid", "auto"):
-        vision_prompt = (
-            "Inspect this image. If it contains waste or a recyclable/disposable item, reply ONLY with JSON: "
-            '{"is_waste": true, "item": "<short name>", "category_key": "wet|dry|hazardous|non_recyclable", '
-            f'"instructions": "<concise tip in {lang}>"}}. '
-            'If there is NO waste item to classify, reply ONLY with {"is_waste": false}.'
-        )
-        ai_raw = _call_ollama(
-            vision_prompt,
-            lang,
-            system_prompt="You are a waste-inspection vision assistant. Respond only with JSON.",
-            images=[clean_b64],
-        )
-        parsed = _parse_json_block(ai_raw)
-        if parsed is not None:
-            if not parsed.get("is_waste"):
-                return {
-                    "found": False,
-                    "is_waste": False,
-                    "item": "Photo Scan Result",
-                    "category": "No Waste Detected",
-                    "badge_class": "cat-non",
-                    "icon": "❓",
-                    "days": "No pickup scheduled",
-                    "collection_window": "No pickup scheduled",
-                    "instructions": "The uploaded image does not appear to contain waste material.",
-                    "provider": "ollama-vision",
-                }
-            cat_key = parsed.get("category_key")
-            if cat_key in KNOWLEDGE_BASE:
-                return _build_classification_payload(
-                    _display_name(parsed.get("item") or "Scanned Waste Item"),
-                    cat_key,
-                    lang,
-                    instructions_override=str(parsed.get("instructions", "")),
-                    confidence=0.9,
-                    provider="ollama-vision",
-                )
-
-    # Built-in offline fallback: strictly check known waste keywords in filename
-    cleaned_name = _normalize(re.sub(r"\.[^/.]+$", "", str(filename or "")).replace("_", " ").replace("-", " "))
-    matched_cat, tip_key = _match_seed_category(cleaned_name)
-    if matched_cat:
-        items = _extract_concrete_items(cleaned_name)
-        label = _display_name(items[0] if items else cleaned_name)
-        return _build_classification_payload(
-            label,
-            matched_cat,
-            lang,
-            tip_key=tip_key,
-            confidence=0.8,
-            provider="ecobot-built-in",
-        )
-
-    return {
-        "found": False,
-        "is_waste": False,
-        "item": "Photo Scan Result",
-        "category": "No Waste Detected",
-        "badge_class": "cat-non",
-        "icon": "❓",
-        "days": "No pickup scheduled",
-        "collection_window": "No pickup scheduled",
-        "instructions": "No recognizable waste detected. Use a clear photo with a local vision model or enter the item name.",
-        "provider": "ecobot-built-in",
-    }
-
-
-def _format_structured_reply(result: dict, lang: str = "en") -> str:
-    item = result["item"]
-    category = result["category"]
-    expert_cat = result.get("expert_category") or category
-    instructions = result["instructions"]
-    window = result["collection_window"]
-    icon = result.get("icon", "♻️")
-    reason = result.get("reason", "")
-    reuse_tip = result.get("reuse_tip", "")
-    clarifying = result.get("clarifying_question", "")
-
-    if lang == "hi":
-        return (
-            f"{icon} **{item}** — यह **{category}** की श्रेणी में आता है।\n\n"
-            f"📌 **निपटान निर्देश:** {instructions}\n"
-            f"⏰ **संग्रह समय:** {window}"
-        )
-    if lang == "kn":
-        return (
-            f"{icon} **{item}** — ಇದು **{category}** ವರ್ಗಕ್ಕೆ ಸೇರುತ್ತದೆ.\n\n"
-            f"📌 **ವಿಲೇವಾರಿ ಸೂಚನೆ:** {instructions}\n"
-            f"⏰ **ಸಂಗ್ರಹ ಅವಧಿ:** {window}"
-        )
-
-    if "Hazardous" in category and any(t in item.lower() for t in EWASTE_TERMS):
-        display_cat = f"{category} / E-Waste"
-    else:
-        display_cat = expert_cat if category.lower() in expert_cat.lower() else f"{category} ({expert_cat})"
-
-    lines = [f"{icon} **{item}** belongs to **{display_cat}**."]
-    if reason:
-        lines.append(reason)
-    lines.append(f"• **Disposal Instructions:** {instructions}")
-    lines.append(f"• **Collection Window:** {window}")
-    if reuse_tip:
-        lines.append(f"• **Reuse / eco tip:** {reuse_tip}")
-    if clarifying:
-        lines.append(f"• **Note:** {clarifying}")
-    return "\n".join(lines)
-
-
-def _conversational_and_context_reply(
-    query: str,
-    lang: str,
-    history: list[dict] | None = None,
-    user_context: dict | None = None,
-) -> dict | None:
-    """Handles natural conversation, follow-up context from history, and authenticated app queries."""
-    # 1. Natural greetings, thanks, goodbyes, and capabilities
-    if re.fullmatch(r"(hi|hello|hey|hii+|hola|namaste|namaskara|good\s+(morning|afternoon|evening))[\s!.,?]*", query):
-        replies = {
-            "en": "Hello! Welcome to Waste Collection Assistant. How can I help you manage or segregate your waste today?",
-            "hi": "नमस्ते! वेस्ट कलेक्शन असिस्टेंट में आपका स्वागत है। आज मैं कचरा अलग करने या संग्रह में आपकी क्या मदद कर सकता हूँ?",
-            "kn": "ನಮಸ್ಕಾರ! ತ್ಯಾಜ್ಯ ಸಂಗ್ರಹ ಸಹಾಯಕಕ್ಕೆ ಸ್ವಾಗತ. ಇಂದು ಕಸ ವಿಂಗಡಣೆ ಅಥವಾ ಸಂಗ್ರಹದ ಬಗ್ಗೆ ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?",
-        }
-        return {"reply": replies.get(lang, replies["en"]), "status": "conversation", "provider": "ecobot-expert", "found": True}
-
-    if re.search(r"\b(how are you|how r u|how is it going|how's it going)\b", query):
-        replies = {
-            "en": "I'm doing great! I'm ready to help you with waste segregation, recycling tips, collection schedules, and pickup requests.",
-            "hi": "मैं बिल्कुल ठीक हूँ! मैं कचरा अलग करने, रीसाइक्लिंग और संग्रह समय में आपकी मदद के लिए तैयार हूँ।",
-            "kn": "ನಾನು ಚೆನ್ನಾಗಿದ್ದೇನೆ! ತ್ಯಾಜ್ಯ ವಿಂಗಡಣೆ, ಮರುಬಳಕೆ ಮತ್ತು ಸಂಗ್ರಹ ವೇಳಾಪಟ್ಟಿಯ ಬಗ್ಗೆ ನಿಮಗೆ ಸಹಾಯ ಮಾಡಲು ಸಿದ್ಧನಿದ್ದೇನೆ.",
-        }
-        return {"reply": replies.get(lang, replies["en"]), "status": "conversation", "provider": "ecobot-expert", "found": True}
-
-    if re.search(r"\b(thank you|thanks|thank u|thx|dhanyawad|dhanyavaad)\b", query):
-        replies = {
-            "en": "You're welcome! Feel free to ask me anything else about waste management or collection requests.",
-            "hi": "आपका स्वागत है! कचरा प्रबंधन से जुड़ा कोई भी प्रश्न पूछने के लिए बेझिझक लिखें।",
-            "kn": "ನಿಮಗೆ ಸ್ವಾಗತ! ತ್ಯಾಜ್ಯ ನಿರ್ವಹಣೆ ಬಗ್ಗೆ ಯಾವುದೇ ಪ್ರಶ್ನೆ ಇದ್ದರೆ ಕೇಳಿ.",
-        }
-        return {"reply": replies.get(lang, replies["en"]), "status": "conversation", "provider": "ecobot-expert", "found": True}
-
-    if re.fullmatch(r"(bye|goodbye|see you|take care|good night)[\s!.,?]*", query):
-        return {
-            "reply": "Goodbye! Thank you for keeping your community clean and green.",
-            "status": "conversation",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    if re.fullmatch(r"(ok|okay|got it|cool|nice|great|alright|fine|awesome|good)[\s!.,?]*", query):
-        return {
-            "reply": "Great! Let me know if you have another waste item to classify or any question about collection schedules.",
-            "status": "conversation",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    if re.search(r"\b(bin color|which bin|green bin|blue bin|red bin|why segregate|benefits of segregation|3rs|reduce reuse recycle)\b", query):
-        return {
-            "reply": (
-                "♻️ **Waste Bin Color & Segregation Guide:**\n"
-                "• **Green Bin (Wet Waste):** Kitchen scraps, fruit/vegetable peels, garden leaves (compostable).\n"
-                "• **Blue Bin (Dry Waste):** Clean paper, cardboard, rinsed plastic bottles, cans, glass jars (recyclable).\n"
-                "• **Hazardous / E-Waste (Separate):** Batteries, bulbs, electronics, medicines, chemicals (Thursday pickup).\n"
-                "Segregating at source prevents landfill contamination and increases recycling recovery!"
-            ),
-            "status": "expert",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    if re.search(r"\b(i have a doubt|have a doubt|doubt|can i ask|ask you something)\b", query):
-        return {
-            "reply": (
-                "Of course! Please go ahead and ask your doubt. You can tell me any waste item name "
-                "(like batteries, vegetable peels, broken glass, or old clothes), or ask about collection days, "
-                "safe packing, or booking a pickup."
-            ),
-            "status": "conversation",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    if re.search(r"\b(mix wet and dry|mix waste|same bin|one bin|together)\b", query):
-        return {
-            "reply": (
-                "It's best **not** to mix wet and dry waste together. Food moisture and grease contaminate paper, "
-                "cardboard, and plastics so they can no longer be recycled, and plastic mixed into wet waste ruins composting. "
-                "Keeping a separate **Green Bin (Wet)** and **Blue Bin (Dry)** makes both recycling and composting work smoothly!"
-            ),
-            "status": "expert",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    if re.search(r"\b(miss|missed|postpone|late|reschedule)\b", query) and re.search(r"\b(pickup|collection|request|slot)\b", query):
-        return {
-            "reply": (
-                "No worries! If a pending request isn't approved before collection day, the system automatically "
-                "postpones it to the next valid collection window for that waste type and notifies you on your dashboard. "
-                "You can also cancel a Pending/Postponed request and submit a new one anytime."
-            ),
-            "status": "app_aware",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    if re.search(r"\b(what can you do|who are you|your name|help me|how can you help)\b", query):
-        return {
-            "reply": (
-                "I can identify waste items across wet, dry, recyclable, e-waste, sanitary, biomedical, hazardous, "
-                "and residual categories; explain safe disposal and reuse; share collection schedules; and guide you "
-                "through submitting or checking your collection requests."
-            ),
-            "status": "conversation",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    # 2. Application-aware queries (verified user data only)
-    if re.search(r"\b(my request|request status|my pickup|my collection status|when is my collection)\b", query):
-        if user_context and user_context.get("authenticated"):
-            reqs = user_context.get("recent_requests") or []
-            if not reqs:
-                return {
-                    "reply": (
-                        f"Hi {user_context.get('name', 'Resident')}, you don't have any collection requests yet. "
-                        "Visit Request Collection (/request) to schedule one."
-                    ),
-                    "status": "app_aware",
-                    "provider": "ecobot-expert",
-                    "found": True,
-                }
-            latest = reqs[0]
-            return {
-                "reply": (
-                    f"Your latest request is **{latest['waste_type']}** scheduled for **{latest['collection_date']}** "
-                    f"({latest.get('scheduled_time') or 'standard window'}) — Current status: **{latest['status']}**."
-                ),
-                "status": "app_aware",
-                "provider": "ecobot-expert",
-                "found": True,
-            }
-        return {
-            "reply": (
-                "Please log in at **Resident Login** (`/user-login`) to view your personal collection request status. "
-                "General weekly schedule: Wet Waste (Mon/Wed/Fri 7–9 AM), Dry Waste (Tue/Sat 9–11 AM), Hazardous/E-Waste (Thu 10 AM–12 PM)."
-            ),
-            "status": "app_aware",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    if re.search(r"\b(select.*location|pickup location|google map|gps|pin.*location)\b", query):
-        return {
-            "reply": (
-                "On the **Request Collection** (`/request`) page, click **Detect My Current Location** to use GPS, "
-                "or click/drag the marker on the map to your exact house. Check the displayed address and click "
-                "**Confirm This Collection Location** before submitting."
-            ),
-            "status": "app_aware",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    if re.search(r"\bwhat is wet waste\b", query):
-        return {
-            "reply": (
-                "🌱 **Wet Waste (Biodegradable)** includes organic kitchen and garden materials that decompose naturally, "
-                "such as vegetable peels, fruit scraps, leftover food, tea leaves, and dry leaves. Put it in the green bin "
-                "without plastic bags (collected Mon, Wed, Fri 7:00–9:00 AM)."
-            ),
-            "status": "expert",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    if re.search(r"\bwhat is dry waste\b", query):
-        return {
-            "reply": (
-                "♻️ **Dry Waste (Recyclable)** includes clean, dry paper, cardboard, plastic bottles, metal cans, glass jars, "
-                "and textiles. Rinse and dry items before placing them in the blue bin (collected Tue & Sat 9:00–11:00 AM)."
-            ),
-            "status": "expert",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    if re.search(r"\b(e-?waste|electronic waste)\b", query) and re.search(r"\b(what happens|what is|explain)\b", query):
-        return {
-            "reply": (
-                "💻 **E-Waste** (phones, laptops, chargers, batteries, bulbs) contains toxic metals and recoverable components. "
-                "Authorized recyclers safely extract metals/plastics and prevent toxic contamination. Keep intact and hand over "
-                "during Thursday Hazardous/E-Waste collection (10:00 AM–12:00 PM)."
-            ),
-            "status": "expert",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    if re.search(r"\bhow do i segregate\b|\bsegregate household waste\b", query):
-        return {
-            "reply": (
-                "♻️ **Household Waste Segregation Guide:**\n"
-                "• **Green Bin (Wet Waste):** Food scraps, peels, tea leaves, garden waste.\n"
-                "• **Blue Bin (Dry Recyclable):** Clean paper, cardboard, rinsed plastic bottles, cans, glass jars.\n"
-                "• **Hazardous / E-Waste (Thursday):** Batteries, bulbs, electronics, paint, expired medicines.\n"
-                "• **Sanitary / Reject Waste:** Wrap diapers, masks, and broken glass securely and mark clearly."
-            ),
-            "status": "expert",
-            "provider": "ecobot-expert",
-            "found": True,
-        }
-
-    # 3. Context-aware follow-up handling using recent conversation history
-    if history and re.search(r"\b(example|examples|give me|more|when is it|what about it|can it be recycled|how do i dispose|why)\b", query):
-        recent_text = " ".join(str(t.get("text", "")).lower() for t in history[-4:] if isinstance(t, dict))
-        if "wet waste" in recent_text or "biodegradable" in recent_text:
-            return {
-                "reply": (
-                    "Here are five common **Wet Waste** examples: vegetable peels, fruit scraps, leftover cooked food, "
-                    "tea leaves/coffee grounds, and eggshells. Place them in the green bin without plastic bags (Mon/Wed/Fri 7–9 AM)."
-                ),
-                "status": "context_followup",
-                "provider": "ecobot-expert",
-                "found": True,
-            }
-        if "dry waste" in recent_text or "recyclable" in recent_text:
-            return {
-                "reply": (
-                    "Here are five common **Dry Recyclable Waste** examples: clean newspapers, flattened cardboard boxes, "
-                    "rinsed plastic bottles, aluminium cans, and clean glass jars (collected Tue & Sat 9–11 AM)."
-                ),
-                "status": "context_followup",
-                "provider": "ecobot-expert",
-                "found": True,
-            }
-        if "hazardous" in recent_text or "e-waste" in recent_text or "battery" in recent_text:
-            return {
-                "reply": (
-                    "Common **Hazardous & E-Waste** examples include batteries, CFL/LED bulbs, old phones/chargers, "
-                    "expired medicines, and leftover paint. Keep them separate and hand over on Thursdays (10 AM–12 PM)."
-                ),
-                "status": "context_followup",
-                "provider": "ecobot-expert",
-                "found": True,
-            }
-        if "sanitary" in recent_text or "diaper" in recent_text:
-            return {
-                "reply": (
-                    "**Sanitary Waste** includes diapers, sanitary pads, wet wipes, bandages, and used masks. "
-                    "Wrap securely in newspaper/paper bag with a red cross ('X') and never mix with wet or dry bins."
-                ),
-                "status": "context_followup",
-                "provider": "ecobot-expert",
-                "found": True,
-            }
-
-    return None
-
-
-def process_ai_chat(
-    message: str,
-    provider: str | None = None,
-    lang: str = "en",
-    history: list[dict] | None = None,
-    user_context: dict | None = None,
-) -> dict:
-    """
-    Expert waste-management chat entry point.
-    Routes greetings/context/FAQs and concrete items first, then uses conversational Ollama/cloud AI,
-    and finally returns a conservative built-in fallback.
-    """
-    lang = _normalize_lang(lang)
-    query = _normalize(message)
-    suggestions = _smart_suggestions(message, lang)
-    if not query:
-        return {
-            "reply": "Please enter a waste item or question." if lang == "en" else (
-                "कृपया कचरे की वस्तु या प्रश्न लिखें।" if lang == "hi" else "ದಯವಿಟ್ಟು ತ್ಯಾಜ್ಯದ ವಸ್ತು ಅಥವಾ ಪ್ರಶ್ನೆಯನ್ನು ಬರೆಯಿರಿ."
-            ),
-            "status": "empty",
-            "provider": "ecobot-built-in",
-            "found": False,
-            "suggestions": suggestions,
-        }
-
-    conv = _conversational_and_context_reply(query, lang, history=history, user_context=user_context)
-    if conv:
-        conv["suggestions"] = suggestions
-        return conv
-
-    faq = _faq_answer(query, lang)
-    if faq:
-        return {"reply": faq, "status": "faq", "provider": "ecobot-built-in", "found": True, "suggestions": suggestions}
-
-    eff_provider = _effective_provider(provider)
-    concrete_items = _extract_concrete_items(query)
-
-    if len(concrete_items) > 1:
-        parts = [_format_structured_reply(classify_waste_item(item, lang=lang, provider=eff_provider), lang) for item in concrete_items]
-        return {"reply": "\n\n".join(parts), "status": "classified", "provider": "ecobot-local", "found": True, "suggestions": suggestions}
-
-    if concrete_items:
-        result = classify_waste_item(concrete_items[0], lang=lang, provider=eff_provider)
-        return {"reply": _format_structured_reply(result, lang), "status": "classified", "provider": result["provider"], "found": True, "suggestions": suggestions}
-
-    expert_context = "Recent conversation:\n" + "\n".join(
-        f"{'Resident' if turn.get('role') == 'user' else 'EcoBot'}: {str(turn.get('text', ''))[:500]}"
-        for turn in (history or [])[-6:] if isinstance(turn, dict)
-    )
-    expert_message = f"{expert_context}\n\nNew resident question: {message}" if history else message
-
-    if eff_provider in ("local", "ollama", "hybrid", "auto"):
-        local_reply = _call_ollama(expert_message, lang, history=history)
-        if local_reply:
-            return {"reply": local_reply, "status": "expert", "provider": "ollama", "found": True, "suggestions": suggestions}
-
-    if eff_provider in ("hybrid", "auto", "claude", "openai", "chatgpt", "gemini"):
-        cloud_reply, cloud_name = _call_cloud_ai(expert_message, lang, eff_provider, history=history)
-        if cloud_reply:
-            return {"reply": cloud_reply, "status": "expert", "provider": cloud_name, "found": True, "suggestions": suggestions}
-
-    result = classify_waste_item(query, lang=lang, provider="local")
-    if not result.get("found") and lang == "en":
-        return {
-            "reply": (
-                "I'd love to help with that! Could you share the exact **waste item or material** you're asking about "
-                "(for example: *battery, vegetable peels, milk packet, broken glass, or old medicine*)? "
-                "I'll tell you what category it belongs to, how to dispose of it safely, and its collection schedule."
-            ),
-            "status": "conversation",
-            "provider": "ecobot-expert",
-            "found": True,
-            "suggestions": suggestions,
-        }
-    return {"reply": _format_structured_reply(result, lang), "status": "fallback", "provider": "ecobot-built-in", "found": True, "suggestions": suggestions}
-
-
-# Extended professional waste taxonomy. These rules are intentionally conservative:
-# ambiguous or non-waste queries must not be guessed as recyclable waste.
 PROFESSIONAL_CATEGORY_RULES = {
     "hazardous": (
         "battery", "lithium", "power bank", "mobile", "phone", "smartphone", "tablet",
@@ -1271,11 +288,329 @@ def _professional_heuristic_category(query: str) -> tuple[str | None, str]:
     return None, ""
 
 
-def _is_non_waste_query(query: str) -> bool:
-    q = _normalize(query)
-    if any(re.search(r"(?:^|\b)" + re.escape(term) + r"(?:\b|$)", q) for term in NON_WASTE_TERMS):
-        return True
-    # Common greeting/general conversation, not a household waste object.
-    if re.fullmatch(r"(?:hello|hi|hey|thanks?|good morning|good evening)", q):
-        return True
-    return False
+
+
+def _normalize_lang(lang: str | None) -> str:
+    value = str(lang or "en").strip().lower()
+    return value if value in ("en", "hi", "kn") else "en"
+
+
+def _normalize(text: str | None) -> str:
+    cleaned = str(text or "").lower().strip()
+    cleaned = cleaned.replace("e-waste", "ewaste").replace("e waste", "ewaste")
+    cleaned = (cleaned.replace("lapt0p", "laptop").replace("labtop", "laptop")
+               .replace("computr", "computer").replace("batery", "battery")
+               .replace("laptopcharger", "laptop charger"))
+    cleaned = re.sub(r"[^\w\s\-\u0900-\u097f\u0c80-\u0cff]", " ", cleaned)
+    return " ".join(cleaned.split())
+
+
+def _display_name(text: str | None) -> str:
+    words = str(text or "").strip().split()
+    return " ".join(word.capitalize() for word in words) if words else "Unknown Item"
+
+
+def _match_seed_category(query: str) -> tuple[str | None, str]:
+    if not query:
+        return None, ""
+    if "broken mirror" in query or "mirror" in query:
+        return "non_recyclable", "broken mirror" if "broken mirror" in query else "mirror"
+    if "broken glass" in query:
+        return "non_recyclable", "broken glass"
+    if any(term in query for term in ("cooking oil", "vegetable oil", "frying oil", "used oil")):
+        return "non_recyclable", "cooking oil"
+    if any(term in query for term in ("motor oil", "engine oil")):
+        return "hazardous", ""
+    if "greasy" in query and any(term in query for term in ("cardboard", "pizza box", "paper", "box")):
+        return "non_recyclable", "greasy cardboard"
+    if any(term in query for term in ("silicone", "borosilicate", "pyrex")):
+        return "non_recyclable", "silicone" if "silicone" in query else "borosilicate"
+
+    for category in ("hazardous", "non_recyclable", "wet", "dry"):
+        for keyword in KNOWLEDGE_BASE[category]["keywords"]:
+            pattern = (r"(?:^|\b)" + re.escape(keyword) + r"s?(?:\b|$)" if keyword.isascii() else re.escape(keyword))
+            if re.search(pattern, query):
+                return category, keyword if keyword in ITEM_SPECIFIC_TIPS else ""
+    return None, ""
+
+
+LOCALIZED_TIPS = {
+    "hi": {
+        "battery": "बैटरी के खुले सिरों को गैर-चालक टेप से ढकें, सूखी और सुरक्षित जगह रखें और अधिकृत खतरनाक कचरा संग्रह केंद्र को दें।",
+        "computer": "व्यक्तिगत डेटा का बैकअप लेकर सुरक्षित रूप से मिटाएं। उपकरण को न तोड़ें और अधिकृत ई-कचरा संग्रह केंद्र को दें।",
+        "laptop": "अपने डेटा का बैकअप लेकर सुरक्षित रूप से मिटाएं। लैपटॉप को न खोलें या बैटरी न निकालें; अधिकृत ई-कचरा संग्रह केंद्र को दें।",
+        "phone": "व्यक्तिगत डेटा का बैकअप लेकर फोन रीसेट करें। बैटरी को सुरक्षित रखें और अधिकृत ई-कचरा संग्रह केंद्र को दें।",
+        "banana peel": "केले के छिलके को प्लास्टिक बैग के बिना हरे गीले-कचरे के डिब्बे में डालें या खाद बनाएं।",
+        "milk packet": "पैकेट काटकर अच्छी तरह धोएं, पूरी तरह सुखाएं और नीले सूखे-कचरे के डिब्बे में डालें।",
+        "broken glass": "कांच को हाथ से न उठाएं। मोटे कागज या गत्ते में लपेटकर टेप लगाएं और 'टूटा कांच—नुकीला' लिखें।",
+        "cooking oil": "तेल ठंडा होने दें और बंद, रिसाव-रोधी बोतल में रखें। नाली में कभी न डालें; अधिकृत तेल संग्रह सेवा को दें।",
+        "cardboard": "कार्डबोर्ड से टेप और भोजन के दाग हटाएं, सूखा रखें और नीले सूखे-कचरे के डिब्बे में दें।",
+    },
+    "kn": {
+        "battery": "ಬ್ಯಾಟರಿಯ ತೆರೆದ ತುದಿಗಳನ್ನು ವಿದ್ಯುತ್ ಹರಿಯದ ಟೇಪ್‌ನಿಂದ ಮುಚ್ಚಿ, ಒಣ ಸ್ಥಳದಲ್ಲಿ ಇಟ್ಟು ಅಧಿಕೃತ ಅಪಾಯಕಾರಿ ತ್ಯಾಜ್ಯ ಸಂಗ್ರಹ ಕೇಂದ್ರಕ್ಕೆ ನೀಡಿ.",
+        "computer": "ವೈಯಕ್ತಿಕ ಮಾಹಿತಿಯನ್ನು ಬ್ಯಾಕಪ್ ಮಾಡಿ ಸುರಕ್ಷಿತವಾಗಿ ಅಳಿಸಿ. ಸಾಧನವನ್ನು ಒಡೆಯದೆ ಅಧಿಕೃತ ಇ-ತ್ಯಾಜ್ಯ ಸಂಗ್ರಹ ಕೇಂದ್ರಕ್ಕೆ ನೀಡಿ.",
+        "laptop": "ನಿಮ್ಮ ಮಾಹಿತಿಯನ್ನು ಬ್ಯಾಕಪ್ ಮಾಡಿ ಸುರಕ್ಷಿತವಾಗಿ ಅಳಿಸಿ. ಲ್ಯಾಪ್‌ಟಾಪ್ ತೆರೆಯಬೇಡಿ ಅಥವಾ ಬ್ಯಾಟರಿ ತೆಗೆಯಬೇಡಿ; ಅಧಿಕೃತ ಇ-ತ್ಯಾಜ್ಯ ಸಂಗ್ರಹ ಕೇಂದ್ರಕ್ಕೆ ನೀಡಿ.",
+        "phone": "ವೈಯಕ್ತಿಕ ಮಾಹಿತಿಯನ್ನು ಬ್ಯಾಕಪ್ ಮಾಡಿ ಫೋನ್ ಮರುಹೊಂದಿಸಿ. ಬ್ಯಾಟರಿಯನ್ನು ಸುರಕ್ಷಿತವಾಗಿರಿಸಿ ಅಧಿಕೃತ ಇ-ತ್ಯಾಜ್ಯ ಸಂಗ್ರಹ ಕೇಂದ್ರಕ್ಕೆ ನೀಡಿ.",
+        "banana peel": "ಬಾಳೆಹಣ್ಣಿನ ಸಿಪ್ಪೆಯನ್ನು ಪ್ಲಾಸ್ಟಿಕ್ ಚೀಲವಿಲ್ಲದೆ ಹಸಿ ಕಸದ ಹಸಿರು ಬುಟ್ಟಿಗೆ ಹಾಕಿ ಅಥವಾ ಗೊಬ್ಬರ ಮಾಡಿ.",
+        "milk packet": "ಪ್ಯಾಕೆಟ್ ಕತ್ತರಿಸಿ ಚೆನ್ನಾಗಿ ತೊಳೆದು ಸಂಪೂರ್ಣ ಒಣಗಿಸಿ ನೀಲಿ ಒಣ ಕಸದ ಬುಟ್ಟಿಗೆ ಹಾಕಿ.",
+        "broken glass": "ಗಾಜನ್ನು ಕೈಯಿಂದ ಮುಟ್ಟಬೇಡಿ. ದಪ್ಪ ಕಾಗದ ಅಥವಾ ಕಾರ್ಡ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿ ಸುತ್ತಿ ಟೇಪ್ ಹಾಕಿ 'ಒಡೆದ ಗಾಜು—ಚೂಪಾಗಿದೆ' ಎಂದು ಗುರುತಿಸಿ.",
+        "cooking oil": "ಎಣ್ಣೆಯನ್ನು ತಣ್ಣಗಾಗಿಸಿ ಸೋರಿಕೆಯಾಗದ ಮುಚ್ಚಿದ ಬಾಟಲಿಯಲ್ಲಿ ಇಡಿ. ಚರಂಡಿಗೆ ಸುರಿಯಬೇಡಿ; ಅಧಿಕೃತ ಎಣ್ಣೆ ಸಂಗ್ರಹ ಸೇವೆಗೆ ನೀಡಿ.",
+        "cardboard": "ಕಾರ್ಡ್‌ಬೋರ್ಡ್‌ನಲ್ಲಿರುವ ಟೇಪ್ ಮತ್ತು ಆಹಾರದ ಕಲೆಗಳನ್ನು ತೆಗೆದು ಒಣಗಿಸಿ ನೀಲಿ ಒಣ ಕಸದ ಬುಟ್ಟಿಗೆ ನೀಡಿ.",
+    },
+}
+
+
+def _build_classification_payload(item_display: str, category_key: str, lang: str,
+                                  instructions_override: str = "", tip_key: str = "",
+                                  confidence: float = 0.9, provider: str = "rule-based") -> dict:
+    profile = KNOWLEDGE_BASE.get(category_key, KNOWLEDGE_BASE["non_recyclable"])
+    category = profile["category"].get(lang, profile["category"]["en"])
+    days = profile["days"].get(lang, profile["days"]["en"])
+    instructions = instructions_override.strip() or ITEM_SPECIFIC_TIPS.get(tip_key, "")
+    if lang != "en" and not instructions_override:
+        instructions = LOCALIZED_TIPS.get(lang, {}).get(tip_key, "")
+    if not instructions:
+        instructions = profile["instructions"].get(lang, profile["instructions"]["en"])
+
+    lower = item_display.lower()
+    expert_category = category
+    reason = "ಈ ವಸ್ತುವಿನ ವಸ್ತು ಸಂಯೋಜನೆ ಮತ್ತು ಸುರಕ್ಷಿತ ವಿಲೇವಾರಿ ನಿಯಮಗಳ ಆಧಾರದ ಮೇಲೆ ವರ್ಗೀಕರಿಸಲಾಗಿದೆ." if lang == "kn" else (
+        "वस्तु की सामग्री और सुरक्षित निपटान नियमों के आधार पर वर्गीकृत किया गया है।" if lang == "hi" else
+        "Classified using the item's material and safe disposal requirements."
+    )
+    reuse_tip = ""
+    if any(term in lower for term in ("laptop", "computer", "phone", "mobile", "tablet", "monitor", "tv", "printer", "router", "charger", "e-waste", "ewaste")):
+        expert_category = "E-Waste (Hazardous Electronic Waste)" if lang == "en" else category
+        reason = {"en": "Contains electronic components and may contain hazardous metals or batteries.",
+                  "hi": "इसमें इलेक्ट्रॉनिक पुर्जे और हानिकारक धातुएं या बैटरी हो सकती हैं।",
+                  "kn": "ಇದರಲ್ಲಿ ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಭಾಗಗಳು ಮತ್ತು ಹಾನಿಕಾರಕ ಲೋಹಗಳು ಅಥವಾ ಬ್ಯಾಟರಿಗಳು ಇರಬಹುದು."}[lang]
+        reuse_tip = {"en": "If it still works, consider repair, donation or trade-in before recycling.",
+                     "hi": "यदि यह काम करता है, तो रीसाइक्लिंग से पहले मरम्मत या दान पर विचार करें।",
+                     "kn": "ಇದು ಕೆಲಸ ಮಾಡುತ್ತಿದ್ದರೆ ಮರುಬಳಕೆಗೆ ಮೊದಲು ದುರಸ್ತಿ ಅಥವಾ ದಾನ ಮಾಡುವುದನ್ನು ಪರಿಗಣಿಸಿ."}[lang]
+    elif category_key == "wet":
+        reason = "ಜೈವಿಕ ವಸ್ತುಗಳು ಸಹಜವಾಗಿ ಕೊಳೆಯುತ್ತವೆ." if lang == "kn" else ("जैविक सामग्री प्राकृतिक रूप से विघटित होती है।" if lang == "hi" else "Organic material breaks down naturally and can often be composted.")
+        reuse_tip = "Home or community composting may be suitable." if lang == "en" else "घरेलू या सामुदायिक खाद बनाना उपयुक्त हो सकता है।" if lang == "hi" else "ಮನೆ ಅಥವಾ ಸಮುದಾಯದಲ್ಲಿ ಗೊಬ್ಬರ ಮಾಡಬಹುದು."
+    elif category_key == "dry":
+        reason = {"en": "Clean, dry material can often be sorted and recycled.",
+                  "hi": "साफ और सूखी सामग्री को अलग करके अक्सर रीसायकल किया जा सकता है।",
+                  "kn": "ಸ್ವಚ್ಛ ಮತ್ತು ಒಣ ವಸ್ತುಗಳನ್ನು ವಿಂಗಡಿಸಿ ಮರುಬಳಕೆ ಮಾಡಬಹುದು."}[lang]
+        reuse_tip = {"en": "Reuse or donate usable items before recycling.",
+                     "hi": "रीसाइक्लिंग से पहले उपयोगी वस्तुओं का दोबारा उपयोग करें या दान करें।",
+                     "kn": "ಮರುಬಳಕೆಗೆ ಮೊದಲು ಉಪಯುಕ್ತ ವಸ್ತುಗಳನ್ನು ಮತ್ತೆ ಬಳಸಿ ಅಥವಾ ದಾನ ಮಾಡಿ."}[lang]
+    elif category_key == "hazardous":
+        reason = {"en": "This material may be toxic, reactive, flammable or harmful if mixed with household waste.",
+                  "hi": "यह सामग्री विषैली, प्रतिक्रियाशील, ज्वलनशील या घरेलू कचरे में मिलाने पर हानिकारक हो सकती है।",
+                  "kn": "ಈ ವಸ್ತು ವಿಷಕಾರಿ, ಪ್ರತಿಕ್ರಿಯಾಶೀಲ, ಸುಲಭವಾಗಿ ಬೆಂಕಿ ಹಿಡಿಯುವ ಅಥವಾ ಮನೆಯ ಕಸದೊಂದಿಗೆ ಬೆರೆತರೆ ಹಾನಿಕಾರಕವಾಗಿರಬಹುದು."}[lang]
+    elif category_key == "non_recyclable":
+        reason = {"en": "Soiled, composite or non-recoverable material should be kept separate from clean recyclables.",
+                  "hi": "गंदी, मिश्रित या पुनर्प्राप्त न की जा सकने वाली सामग्री को साफ रीसाइक्लिंग योग्य कचरे से अलग रखें।",
+                  "kn": "ಮಲಿನ, ಮಿಶ್ರ ಅಥವಾ ಮರುಪಡೆಯಲಾಗದ ವಸ್ತುಗಳನ್ನು ಸ್ವಚ್ಛ ಮರುಬಳಕೆ ವಸ್ತುಗಳಿಂದ ಪ್ರತ್ಯೇಕವಾಗಿ ಇಡಿ."}[lang]
+
+    clarification = ""
+    if lower in ("glass", "oil", "box", "cup", "bag", "bottle"):
+        clarification = {"en": "If it is broken, food-soiled or chemically contaminated, handling may change.",
+                         "hi": "यदि यह टूटा हुआ, भोजन से गंदा या रसायन से दूषित है, तो निपटान का तरीका बदल सकता है।",
+                         "kn": "ಇದು ಒಡೆದಿದ್ದರೆ, ಆಹಾರದಿಂದ ಮಲಿನವಾಗಿದ್ದರೆ ಅಥವಾ ರಾಸಾಯನಿಕದಿಂದ ಕಲುಷಿತವಾಗಿದ್ದರೆ ವಿಲೇವಾರಿ ವಿಧಾನ ಬದಲಾಗಬಹುದು."}[lang]
+    return {
+        "found": True, "item": item_display, "category": category,
+        "expert_category": expert_category, "category_key": category_key,
+        "badge_class": profile["badge_class"], "icon": profile["icon"],
+        "days": days, "collection_window": days, "instructions": instructions,
+        "reason": reason, "reuse_tip": reuse_tip, "clarifying_question": clarification,
+        "local_guidance_note": "Follow your local municipal rules if they differ from this project's configured schedule.",
+        "confidence": confidence, "provider": provider,
+    }
+
+
+def _uncertain_result(item: str, lang: str) -> dict:
+    messages = {
+        "en": "I cannot identify this item confidently from the description. Please tell me what it is made of (food, paper, plastic, metal, glass, electronic, chemical) and whether it is clean, broken or contaminated.",
+        "hi": "मैं इस विवरण से वस्तु की सही पहचान नहीं कर पा रहा हूँ। कृपया बताएं कि यह किस सामग्री से बनी है (खाद्य, कागज, प्लास्टिक, धातु, कांच, इलेक्ट्रॉनिक या रसायन) और क्या यह साफ, टूटी या दूषित है।",
+        "kn": "ಈ ವಿವರಣೆಯಿಂದ ವಸ್ತುವನ್ನು ಖಚಿತವಾಗಿ ಗುರುತಿಸಲು ಸಾಧ್ಯವಾಗುತ್ತಿಲ್ಲ. ಅದು ಯಾವ ವಸ್ತುವಿನಿಂದ ಮಾಡಲಾಗಿದೆ (ಆಹಾರ, ಕಾಗದ, ಪ್ಲಾಸ್ಟಿಕ್, ಲೋಹ, ಗಾಜು, ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಅಥವಾ ರಾಸಾಯನಿಕ) ಮತ್ತು ಅದು ಸ್ವಚ್ಛವಾಗಿದೆಯೇ, ಒಡೆದಿದೆಯೇ ಅಥವಾ ಮಲಿನವಾಗಿದೆಯೇ ತಿಳಿಸಿ.",
+    }
+    return {"found": False, "item": str(item or "").strip() or "Unknown Item",
+            "category": "Needs More Detail" if lang == "en" else "ಹೆಚ್ಚಿನ ವಿವರ ಅಗತ್ಯ" if lang == "kn" else "अधिक जानकारी आवश्यक",
+            "category_key": "unknown", "badge_class": "cat-non", "icon": "❔",
+            "days": "Check local guidance", "collection_window": "Check local guidance",
+            "instructions": messages[lang], "confidence": 0.0, "provider": "rule-based"}
+
+
+def classify_waste_item(item: str, lang: str = "en", provider: str | None = None) -> dict:
+    """Deterministic, offline-first waste classification. No model or network calls."""
+    lang = _normalize_lang(lang)
+    query = _normalize(item)
+    if not query or not re.search(r"[a-zA-Z0-9\u0900-\u097f\u0c80-\u0cff]", query):
+        return _uncertain_result(item, lang)
+    category, tip = _match_seed_category(query)
+    if not category:
+        category, tip = _professional_heuristic_category(query)
+    if not category:
+        return _uncertain_result(item, lang)
+    return _build_classification_payload(_display_name(item), category, lang,
+                                         tip_key=tip, confidence=0.92 if tip else 0.82)
+
+
+def classify_waste_image(image_b64: str, filename: str = "", lang: str = "en", provider: str | None = None) -> dict:
+    """No image model is bundled. A recognizable filename may be classified; image pixels are not analyzed."""
+    lang = _normalize_lang(lang)
+    cleaned_name = _normalize(re.sub(r"\.[^/.]+$", "", str(filename or "")).replace("_", " ").replace("-", " "))
+    if cleaned_name:
+        result = classify_waste_item(cleaned_name, lang=lang)
+        if result.get("found"):
+            # Prefer the recognized waste keyword rather than returning camera suffixes
+            # such as "photo" or "scan" as part of the displayed item name.
+            category = result.get("category_key")
+            for keyword in sorted(KNOWLEDGE_BASE.get(category, {}).get("keywords", []), key=len, reverse=True):
+                pattern = (r"(?:^|\b)" + re.escape(keyword) + r"(?:\b|$)" if keyword.isascii() else re.escape(keyword))
+                if re.search(pattern, cleaned_name):
+                    result["item"] = _display_name(keyword)
+                    break
+            result["provider"] = "filename-rule"
+            result["image_analysis"] = False
+            result["instructions"] = result["instructions"] + (" Image pixels are not analysed; this result is based only on the filename." if lang == "en" else " छवि के पिक्सेल का विश्लेषण नहीं किया गया; यह परिणाम केवल फ़ाइल नाम पर आधारित है।" if lang == "hi" else " ಚಿತ್ರದ ಪಿಕ್ಸೆಲ್‌ಗಳನ್ನು ವಿಶ್ಲೇಷಿಸಲಾಗಿಲ್ಲ; ಈ ಫಲಿತಾಂಶ ಕಡತದ ಹೆಸರಿನ ಆಧಾರಿತವಾಗಿದೆ.")
+            return result
+    messages = {
+        "en": "Automatic image recognition is not included in the free rule-based assistant. Please type the item's name or material in the chat/classifier for disposal guidance.",
+        "hi": "मुफ्त नियम-आधारित सहायक में स्वचालित छवि पहचान उपलब्ध नहीं है। निपटान मार्गदर्शन के लिए वस्तु का नाम या सामग्री लिखें।",
+        "kn": "ಉಚಿತ ನಿಯಮಾಧಾರಿತ ಸಹಾಯಕದಲ್ಲಿ ಸ್ವಯಂಚಾಲಿತ ಚಿತ್ರ ಗುರುತಿಸುವಿಕೆ ಇಲ್ಲ. ವಿಲೇವಾರಿ ಮಾರ್ಗದರ್ಶನಕ್ಕಾಗಿ ವಸ್ತುವಿನ ಹೆಸರು ಅಥವಾ ವಸ್ತುವಿನ ವಿವರವನ್ನು ಟೈಪ್ ಮಾಡಿ.",
+    }
+    return {"found": False, "is_waste": False, "item": "Photo Scan Result",
+            "category": "Text description required", "category_key": "unknown",
+            "badge_class": "cat-non", "icon": "❔", "days": "Not available",
+            "collection_window": "Not available", "instructions": messages[lang],
+            "provider": "rule-based", "image_analysis": False}
+
+
+def _format_structured_reply(result: dict, lang: str = "en") -> str:
+    item, category = result["item"], result["category"]
+    instructions, window = result["instructions"], result["collection_window"]
+    icon = result.get("icon", "♻️")
+    if lang == "hi":
+        return f"{icon} **{item}** — यह **{category}** की श्रेणी में आता है।\n\n📌 **निपटान निर्देश:** {instructions}\n⏰ **संग्रह समय:** {window}"
+    if lang == "kn":
+        return f"{icon} **{item}** — ಇದು **{category}** ವರ್ಗಕ್ಕೆ ಸೇರುತ್ತದೆ.\n\n📌 **ವಿಲೇವಾರಿ ಸೂಚನೆ:** {instructions}\n⏰ **ಸಂಗ್ರಹ ಅವಧಿ:** {window}"
+    lines = [f"{icon} **{item}** belongs to **{category}**.", result.get("reason", "")]
+    lines.append(f"• **Disposal Instructions:** {instructions}")
+    lines.append(f"• **Collection Window:** {window}")
+    if result.get("reuse_tip"):
+        lines.append(f"• **Reuse / eco tip:** {result['reuse_tip']}")
+    if result.get("clarifying_question"):
+        lines.append(f"• **Note:** {result['clarifying_question']}")
+    return "\n".join(line for line in lines if line)
+
+
+def _reply(text: str, status: str = "conversation", suggestions: list[str] | None = None) -> dict:
+    return {"reply": text, "status": status, "provider": "rule-based", "found": True,
+            "suggestions": suggestions or []}
+
+
+def _schedule_reply(lang: str) -> str:
+    if lang == "hi":
+        return "📅 **संग्रह समय**\n• गीला कचरा: सोमवार, बुधवार और शुक्रवार — सुबह 7:00 से 9:00 बजे।\n• सूखा कचरा: मंगलवार और शनिवार — सुबह 9:00 से 11:00 बजे।\n• खतरनाक / ई-कचरा: गुरुवार — सुबह 10:00 से दोपहर 12:00 बजे।\nये इस परियोजना में निर्धारित समय हैं; स्थानीय नियम अलग हो सकते हैं।"
+    if lang == "kn":
+        return "📅 **ಸಂಗ್ರಹ ವೇಳಾಪಟ್ಟಿ**\n• ಹಸಿ ಕಸ: ಸೋಮವಾರ, ಬುಧವಾರ ಮತ್ತು ಶುಕ್ರವಾರ — ಬೆಳಿಗ್ಗೆ 7:00 ರಿಂದ 9:00.\n• ಒಣ ಕಸ: ಮಂಗಳವಾರ ಮತ್ತು ಶನಿವಾರ — ಬೆಳಿಗ್ಗೆ 9:00 ರಿಂದ 11:00.\n• ಅಪಾಯಕಾರಿ / ಇ-ತ್ಯಾಜ್ಯ: ಗುರುವಾರ — ಬೆಳಿಗ್ಗೆ 10:00 ರಿಂದ ಮಧ್ಯಾಹ್ನ 12:00.\nಇವು ಈ ಯೋಜನೆಯಲ್ಲಿ ಹೊಂದಿಸಿರುವ ಸಮಯಗಳು; ಸ್ಥಳೀಯ ನಿಯಮಗಳು ಬೇರೆಯಾಗಿರಬಹುದು."
+    return "📅 **Configured collection schedule**\n• Wet waste: Monday, Wednesday and Friday — 7:00–9:00 AM.\n• Dry waste: Tuesday and Saturday — 9:00–11:00 AM.\n• Hazardous / e-waste: Thursday — 10:00 AM–12:00 PM.\nThese are the project's configured windows; local municipal rules may differ."
+
+
+def process_ai_chat(message: str, provider: str | None = None, lang: str = "en",
+                    history: list[dict] | None = None, user_context: dict | None = None) -> dict:
+    """Free deterministic conversational waste helper; works without internet or API keys."""
+    lang = _normalize_lang(lang)
+    raw = str(message or "").strip()
+    if not raw:
+        return _reply({"en": "Please enter a waste item or question.", "hi": "कृपया कचरे की वस्तु या प्रश्न लिखें।", "kn": "ದಯವಿಟ್ಟು ತ್ಯಾಜ್ಯದ ವಸ್ತು ಅಥವಾ ಪ್ರಶ್ನೆಯನ್ನು ಬರೆಯಿರಿ."}[lang], "empty")
+    query = _normalize(raw)
+    if len(raw) > 1000:
+        return _reply({"en": "Please keep your question under 1000 characters.", "hi": "कृपया अपना प्रश्न 1000 अक्षरों से कम रखें।", "kn": "ದಯವಿಟ್ಟು ನಿಮ್ಮ ಪ್ರಶ್ನೆಯನ್ನು 1000 ಅಕ್ಷರಗಳೊಳಗೆ ಇರಿಸಿ."}[lang], "invalid")
+
+    greetings = r"(?:hi|hello|hey|hii+|namaste|namaskara|good morning|good afternoon|good evening|ನಮಸ್ಕಾರ|ಹಾಯ್|ನಮಸ್ತೆ|नमस्ते|नमस्कार|हाय)"
+    if re.fullmatch(greetings + r"[\s!.,?]*", query):
+        return _reply({"en": "Hello! I'm your Waste Segregation Assistant. Tell me a waste item or ask about segregation, safe disposal, recycling or collection schedules.",
+                       "hi": "नमस्ते! मैं आपका कचरा पृथक्करण सहायक हूँ। किसी वस्तु का नाम बताएं या अलग करने, सुरक्षित निपटान, रीसाइक्लिंग और संग्रह समय के बारे में पूछें।",
+                       "kn": "ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ ತ್ಯಾಜ್ಯ ವಿಂಗಡಣೆ ಸಹಾಯಕ. ವಸ್ತುವಿನ ಹೆಸರನ್ನು ತಿಳಿಸಿ ಅಥವಾ ವಿಂಗಡಣೆ, ಸುರಕ್ಷಿತ ವಿಲೇವಾರಿ, ಮರುಬಳಕೆ ಮತ್ತು ಸಂಗ್ರಹ ವೇಳಾಪಟ್ಟಿಯ ಬಗ್ಗೆ ಕೇಳಿ."}[lang])
+    if re.search(r"\b(thank you|thanks|thank u|thx)\b|ಧನ್ಯವಾದ|ಧನ್ಯವಾದಗಳು|धन्यवाद", query):
+        return _reply({"en": "You're welcome! Ask me whenever you need help with waste segregation or collection.",
+                       "hi": "आपका स्वागत है! कचरा अलग करने या संग्रह के बारे में सहायता चाहिए तो पूछें।",
+                       "kn": "ಸ್ವಾಗತ! ತ್ಯಾಜ್ಯ ವಿಂಗಡಣೆ ಅಥವಾ ಸಂಗ್ರಹದ ಬಗ್ಗೆ ಸಹಾಯ ಬೇಕಾದರೆ ಕೇಳಿ."}[lang])
+    if re.fullmatch(r"(?:bye|goodbye|see you|take care|good night|ವಿದಾಯ|ಬೈ|अलविदा|बाय)[\s!.,?]*", query):
+        return _reply({"en": "Goodbye! Thank you for helping keep the community clean.", "hi": "अलविदा! समुदाय को स्वच्छ रखने में सहयोग के लिए धन्यवाद।", "kn": "ವಿದಾಯ! ಸಮುದಾಯವನ್ನು ಸ್ವಚ್ಛವಾಗಿಡಲು ಸಹಕರಿಸಿದ್ದಕ್ಕಾಗಿ ಧನ್ಯವಾದಗಳು."}[lang])
+
+    if re.search(r"\b(how are you|how r u|how is it going)\b", query):
+        return _reply({"en": "I'm ready to help with waste segregation, safe disposal, recycling and collection schedules.", "hi": "मैं कचरा पृथक्करण, सुरक्षित निपटान, रीसाइक्लिंग और संग्रह समय में मदद के लिए तैयार हूँ।", "kn": "ತ್ಯಾಜ್ಯ ವಿಂಗಡಣೆ, ಸುರಕ್ಷಿತ ವಿಲೇವಾರಿ, ಮರುಬಳಕೆ ಮತ್ತು ಸಂಗ್ರಹ ವೇಳಾಪಟ್ಟಿಯಲ್ಲಿ ಸಹಾಯ ಮಾಡಲು ಸಿದ್ಧನಿದ್ದೇನೆ."}[lang])
+    if re.search(r"\b(i have a doubt|have a doubt|can i ask|ask you something)\b|ನನಗೆ ಒಂದು ಸಂದೇಹ|एक सवाल", query):
+        return _reply({"en": "Of course. Ask about a waste item, segregation, safe packing, recycling or collection timing.", "hi": "बिल्कुल। किसी वस्तु, कचरा अलग करने, सुरक्षित पैकिंग, रीसाइक्लिंग या संग्रह समय के बारे में पूछें।", "kn": "ಖಂಡಿತ. ತ್ಯಾಜ್ಯ ವಸ್ತು, ವಿಂಗಡಣೆ, ಸುರಕ್ಷಿತ ಪ್ಯಾಕಿಂಗ್, ಮರುಬಳಕೆ ಅಥವಾ ಸಂಗ್ರಹ ಸಮಯದ ಬಗ್ಗೆ ಕೇಳಿ."}[lang])
+    if any(term in query for term in ("compost", "composting", "ಗೊಬ್ಬರ", "खाद")):
+        return _reply(FAQ_RESPONSES["compost"][lang], "guidance")
+    if any(term in query for term in ("offline", "sync", "buffer", "ಆಫ್‌ಲೈನ್", "ಸಿಂಕ್", "ऑफ़लाइन", "सिंक")):
+        return _reply(FAQ_RESPONSES["offline"][lang], "guidance")
+    if any(term in query for term in ("request collection", "book pickup", "book collection", "how to request", "pickup request", "ಸಂಗ್ರಹ ಕೇಳುವುದು", "कलेक्शन अनुरोध")):
+        return _reply(FAQ_RESPONSES["pickup"][lang], "guidance")
+
+    if any(term in query for term in ("schedule", "timing", "collection day", "pickup day", "when is collection", "collected", "ಕಲೆಕ್ಷನ್", "ವೇಳಾಪಟ್ಟಿ", "ಸಂಗ್ರಹ ಸಮಯ", "ಸಂಗ್ರಹ", "ಯಾವಾಗ", "समय", "कब", "कलेक्शन")):
+        if any(term in query for term in ("wet", "organic", "ಹಸಿ", "गीला")):
+            return _reply(FAQ_RESPONSES["schedule"][lang] if lang != "en" else "Wet waste is collected Monday, Wednesday and Friday, 7:00–9:00 AM.", "schedule")
+        if any(term in query for term in ("dry", "ಒಣ", "सूखा")):
+            return _reply({"en": "Dry waste is collected Tuesday and Saturday, 9:00–11:00 AM.", "hi": "सूखा कचरा मंगलवार और शनिवार, सुबह 9:00–11:00 बजे एकत्र किया जाता है।", "kn": "ಒಣ ಕಸವನ್ನು ಮಂಗಳವಾರ ಮತ್ತು ಶನಿವಾರ ಬೆಳಿಗ್ಗೆ 9:00–11:00 ಗಂಟೆಗೆ ಸಂಗ್ರಹಿಸಲಾಗುತ್ತದೆ."}[lang], "schedule")
+        if any(term in query for term in ("hazard", "battery", "e-waste", "ewaste", "ಅಪಾಯಕಾರಿ", "बैटरी", "खतरनाक")):
+            return _reply({"en": "Hazardous and e-waste are collected Thursday, 10:00 AM–12:00 PM.", "hi": "खतरनाक और ई-कचरा गुरुवार, सुबह 10:00–दोपहर 12:00 बजे एकत्र किया जाता है।", "kn": "ಅಪಾಯಕಾರಿ ಮತ್ತು ಇ-ತ್ಯಾಜ್ಯವನ್ನು ಗುರುವಾರ ಬೆಳಿಗ್ಗೆ 10:00–ಮಧ್ಯಾಹ್ನ 12:00 ಗಂಟೆಗೆ ಸಂಗ್ರಹಿಸಲಾಗುತ್ತದೆ."}[lang], "schedule")
+        return _reply(_schedule_reply(lang), "schedule")
+
+    if re.search(r"\b(who are you|what can you do|how can you help|help me|your name)\b|ನೀವು ಏನು|आप क्या कर", query):
+        return _reply({"en": "I can classify common household waste, explain safe segregation and disposal, suggest reuse/recycling steps, and share the collection schedule. I use a built-in rule-based catalogue, so I may ask for more detail when an item is unfamiliar.",
+                       "hi": "मैं सामान्य घरेलू कचरे का वर्गीकरण, सुरक्षित पृथक्करण और निपटान, पुन: उपयोग/रीसाइक्लिंग के सुझाव तथा संग्रह समय बता सकता हूँ। मैं नियम-आधारित सूची का उपयोग करता हूँ और अपरिचित वस्तु पर अधिक जानकारी पूछ सकता हूँ।",
+                       "kn": "ನಾನು ಸಾಮಾನ್ಯ ಮನೆಯ ತ್ಯಾಜ್ಯವನ್ನು ವರ್ಗೀಕರಿಸಿ, ಸುರಕ್ಷಿತ ವಿಂಗಡಣೆ ಮತ್ತು ವಿಲೇವಾರಿ, ಮರುಬಳಕೆ ಸಲಹೆಗಳು ಹಾಗೂ ಸಂಗ್ರಹ ವೇಳಾಪಟ್ಟಿಯನ್ನು ತಿಳಿಸಬಹುದು. ಪರಿಚಯವಿಲ್ಲದ ವಸ್ತುವಿನ ಬಗ್ಗೆ ಹೆಚ್ಚಿನ ವಿವರ ಕೇಳಬಹುದು."}[lang])
+
+    if re.search(r"\b(my request|request status|my pickup|my collection status|when is my collection)\b", query):
+        if user_context and user_context.get("authenticated"):
+            requests = user_context.get("recent_requests") or []
+            if not requests:
+                return _reply({"en": "You do not have any collection requests yet. Open Request Collection from the website to submit one.", "hi": "आपने अभी तक कोई संग्रह अनुरोध नहीं किया है। वेबसाइट पर Request Collection खोलकर अनुरोध भेजें।", "kn": "ನೀವು ಇನ್ನೂ ಯಾವುದೇ ಸಂಗ್ರಹ ವಿನಂತಿ ಸಲ್ಲಿಸಿಲ್ಲ. ವೆಬ್‌ಸೈಟ್‌ನಲ್ಲಿ Request Collection ತೆರೆಯಿರಿ."}[lang], "app_aware")
+            latest = requests[0]
+            return _reply({"en": f"Your latest request is {latest.get('waste_type', 'waste')} for {latest.get('collection_date', 'an unspecified date')}, {latest.get('scheduled_time') or 'standard time'}. Current status: {latest.get('status', 'Unknown')}.",
+                            "hi": f"आपका नवीनतम अनुरोध {latest.get('waste_type', 'कचरा')} के लिए {latest.get('collection_date', 'निर्धारित तारीख')} को है। समय: {latest.get('scheduled_time') or 'सामान्य समय'}। स्थिति: {latest.get('status', 'अज्ञात')}।",
+                            "kn": f"ನಿಮ್ಮ ಇತ್ತೀಚಿನ ವಿನಂತಿ {latest.get('waste_type', 'ತ್ಯಾಜ್ಯ')} ಗಾಗಿ {latest.get('collection_date', 'ನಿಗದಿತ ದಿನಾಂಕ')} ರಂದು ಇದೆ. ಸಮಯ: {latest.get('scheduled_time') or 'ಸಾಮಾನ್ಯ ಸಮಯ'}. ಸ್ಥಿತಿ: {latest.get('status', 'ಗೊತ್ತಿಲ್ಲ')}."}[lang], "app_aware")
+        return _reply({"en": "Please sign in to your resident account to view your personal collection request status.", "hi": "अपने संग्रह अनुरोध की स्थिति देखने के लिए कृपया अपने निवासी खाते में लॉगिन करें।", "kn": "ನಿಮ್ಮ ಸಂಗ್ರಹ ವಿನಂತಿಯ ಸ್ಥಿತಿಯನ್ನು ನೋಡಲು ದಯವಿಟ್ಟು ನಿಮ್ಮ ನಿವಾಸಿ ಖಾತೆಗೆ ಲಾಗಿನ್ ಮಾಡಿ."}[lang], "app_aware")
+
+    if re.search(r"\b(mix wet and dry|mix waste|same bin|one bin|together)\b", query):
+        return _reply({"en": "Do not mix wet and dry waste. Food moisture contaminates paper and cardboard, while plastic can spoil compost. Keep wet waste in the green bin and clean, dry recyclables in the blue bin.",
+                       "hi": "गीले और सूखे कचरे को न मिलाएं। भोजन की नमी कागज और गत्ते को खराब करती है तथा प्लास्टिक खाद को दूषित कर सकता है। गीला कचरा हरे और साफ सूखा पुनर्चक्रण योग्य कचरा नीले डिब्बे में रखें।",
+                       "kn": "ಹಸಿ ಮತ್ತು ಒಣ ಕಸವನ್ನು ಮಿಶ್ರಣ ಮಾಡಬೇಡಿ. ಆಹಾರದ ತೇವಾಂಶ ಕಾಗದ ಮತ್ತು ಕಾರ್ಡ್‌ಬೋರ್ಡ್ ಹಾಳುಮಾಡುತ್ತದೆ. ಹಸಿ ಕಸವನ್ನು ಹಸಿರು ಬುಟ್ಟಿಯಲ್ಲಿ ಮತ್ತು ಸ್ವಚ್ಛ ಒಣ ಮರುಬಳಕೆ ವಸ್ತುಗಳನ್ನು ನೀಲಿ ಬುಟ್ಟಿಯಲ್ಲಿ ಇಡಿ."}[lang])
+
+    if re.search(r"\b(what is wet waste|wet waste examples|what goes in green bin)\b|ಹಸಿ ಕಸ ಎಂದರೇನು|गीला कचरा क्या", query):
+        return _reply({"en": "Wet waste includes fruit and vegetable peels, leftover food, tea leaves, coffee grounds, eggshells and garden waste. Put it in the green bin without a plastic bag; collection is Monday, Wednesday and Friday, 7:00–9:00 AM.",
+                       "hi": "गीले कचरे में फल-सब्जियों के छिलके, बचा हुआ भोजन, चायपत्ती, कॉफी के अवशेष, अंडे के छिलके और बगीचे का कचरा शामिल है। इसे बिना प्लास्टिक बैग के हरे डिब्बे में डालें। संग्रह सोमवार, बुधवार और शुक्रवार सुबह 7–9 बजे है।",
+                       "kn": "ಹಸಿ ಕಸದಲ್ಲಿ ಹಣ್ಣು-ತರಕಾರಿ ಸಿಪ್ಪೆ, ಉಳಿದ ಆಹಾರ, ಚಹಾ ಎಲೆ, ಕಾಫಿ ಪುಡಿ, ಮೊಟ್ಟೆ ಚಿಪ್ಪು ಮತ್ತು ತೋಟದ ಕಸ ಸೇರಿವೆ. ಪ್ಲಾಸ್ಟಿಕ್ ಚೀಲವಿಲ್ಲದೆ ಹಸಿರು ಬುಟ್ಟಿಗೆ ಹಾಕಿ. ಸಂಗ್ರಹ ಸೋಮ, ಬುಧ, ಶುಕ್ರ ಬೆಳಿಗ್ಗೆ 7–9 ಗಂಟೆ."}[lang])
+    if re.search(r"\b(what is dry waste|dry waste examples|what goes in blue bin)\b|ಒಣ ಕಸ ಎಂದರೇನು|सूखा कचरा क्या", query):
+        return _reply({"en": "Dry waste includes clean, dry paper, cardboard, plastic bottles, metal cans, glass jars and textiles. Rinse containers and let them dry before placing them in the blue bin. Collection is Tuesday and Saturday, 9:00–11:00 AM.",
+                       "hi": "सूखे कचरे में साफ और सूखा कागज, गत्ता, प्लास्टिक बोतलें, धातु के डिब्बे, कांच के जार और कपड़े शामिल हैं। कंटेनर धोकर सुखाएं और नीले डिब्बे में डालें। संग्रह मंगलवार और शनिवार सुबह 9–11 बजे है।",
+                       "kn": "ಒಣ ಕಸದಲ್ಲಿ ಸ್ವಚ್ಛ ಕಾಗದ, ಕಾರ್ಡ್‌ಬೋರ್ಡ್, ಪ್ಲಾಸ್ಟಿಕ್ ಬಾಟಲಿ, ಲೋಹದ ಡಬ್ಬಿ, ಗಾಜಿನ ಜಾರ್ ಮತ್ತು ಬಟ್ಟೆಗಳು ಸೇರಿವೆ. ತೊಳೆದು ಒಣಗಿಸಿ ನೀಲಿ ಬುಟ್ಟಿಗೆ ಹಾಕಿ. ಸಂಗ್ರಹ ಮಂಗಳವಾರ ಮತ್ತು ಶನಿವಾರ ಬೆಳಿಗ್ಗೆ 9–11 ಗಂಟೆ."}[lang])
+
+    # Resolve short follow-up prompts from the recent conversation without a model.
+    if history and re.search(r"\b(it|this|that|more|examples|why|how about|what about|can i|when)\b", query):
+        prior = " ".join(str(turn.get("text", "")) for turn in history[-4:] if isinstance(turn, dict)).lower()
+        if "wet waste" in prior or "ಹಸಿ ಕಸ" in prior or "गीला कचरा" in prior:
+            if re.search(r"\b(example|examples|more)\b", query):
+                follow = {"en": "Examples of wet waste include fruit and vegetable peels, leftover cooked food, tea leaves, coffee grounds and eggshells. Keep them out of plastic bags and use the green bin.", "hi": "गीले कचरे के उदाहरण हैं फल-सब्जियों के छिलके, बचा हुआ भोजन, चायपत्ती, कॉफी के अवशेष और अंडे के छिलके। इन्हें प्लास्टिक बैग से निकालकर हरे डिब्बे में डालें।", "kn": "ಹಸಿ ಕಸದ ಉದಾಹರಣೆಗಳು ಹಣ್ಣು-ತರಕಾರಿ ಸಿಪ್ಪೆ, ಉಳಿದ ಆಹಾರ, ಚಹಾ ಎಲೆ, ಕಾಫಿ ಪುಡಿ ಮತ್ತು ಮೊಟ್ಟೆ ಚಿಪ್ಪು. ಪ್ಲಾಸ್ಟಿಕ್ ಚೀಲವಿಲ್ಲದೆ ಹಸಿರು ಬುಟ್ಟಿಗೆ ಹಾಕಿ."}[lang]
+                return _reply(follow, "context_followup")
+            if re.search(r"\b(compost|paper bag|plastic bag|how)\b", query):
+                follow = {"en": "Yes, most fruit and vegetable scraps can be composted. Remove any plastic bag first; a small amount of clean paper may be compostable, depending on your compost system.", "hi": "हाँ, अधिकांश फल-सब्जियों के अवशेषों से खाद बनाई जा सकती है। पहले प्लास्टिक बैग हटा दें; साफ कागज की थोड़ी मात्रा आपके कम्पोस्ट सिस्टम के अनुसार डाली जा सकती है।", "kn": "ಹೌದು, ಹೆಚ್ಚಿನ ಹಣ್ಣು-ತರಕಾರಿ ಅವಶೇಷಗಳಿಂದ ಗೊಬ್ಬರ ಮಾಡಬಹುದು. ಮೊದಲು ಪ್ಲಾಸ್ಟಿಕ್ ಚೀಲ ತೆಗೆದುಹಾಕಿ; ಸ್ವಚ್ಛ ಕಾಗದವನ್ನು ನಿಮ್ಮ ಗೊಬ್ಬರ ವ್ಯವಸ್ಥೆಯ ನಿಯಮದಂತೆ ಸ್ವಲ್ಪ ಸೇರಿಸಬಹುದು."}[lang]
+                return _reply(follow, "context_followup")
+        if "dry waste" in prior or "ಒಣ ಕಸ" in prior or "सूखा कचरा" in prior:
+            follow = {"en": "Examples of dry waste include clean paper, flattened cardboard, rinsed plastic bottles, metal cans and glass jars. Keep them clean and dry for recycling.", "hi": "सूखे कचरे के उदाहरण हैं साफ कागज, चपटा गत्ता, धुली प्लास्टिक बोतलें, धातु के डिब्बे और कांच के जार। इन्हें साफ और सूखा रखें।", "kn": "ಒಣ ಕಸದ ಉದಾಹರಣೆಗಳು ಸ್ವಚ್ಛ ಕಾಗದ, ಚಪ್ಪಟೆ ಮಾಡಿದ ಕಾರ್ಡ್‌ಬೋರ್ಡ್, ತೊಳೆದ ಪ್ಲಾಸ್ಟಿಕ್ ಬಾಟಲಿ, ಲೋಹದ ಡಬ್ಬಿ ಮತ್ತು ಗಾಜಿನ ಜಾರ್. ಸ್ವಚ್ಛವಾಗಿ ಒಣಗಿಸಿ ಇಡಿ."}[lang]
+            return _reply(follow, "context_followup")
+        if "hazardous" in prior or "e-waste" in prior or "ಅಪಾಯಕಾರಿ" in prior or "खतरनाक" in prior:
+            follow = {"en": "Keep batteries, electronics, bulbs, chemicals and medicines separate from household bins. Use an authorized hazardous/e-waste collection point; never dismantle or burn them.", "hi": "बैटरी, इलेक्ट्रॉनिक्स, बल्ब, रसायन और दवाइयों को सामान्य कचरे से अलग रखें। अधिकृत खतरनाक/ई-कचरा संग्रह केंद्र को दें; इन्हें न तोड़ें या जलाएं नहीं।", "kn": "ಬ್ಯಾಟರಿ, ಎಲೆಕ್ಟ್ರಾನಿಕ್ಸ್, ಬಲ್ಬ್, ರಾಸಾಯನಿಕ ಮತ್ತು ಔಷಧಿಗಳನ್ನು ಸಾಮಾನ್ಯ ಕಸದೊಂದಿಗೆ ಮಿಶ್ರಣ ಮಾಡಬೇಡಿ. ಅಧಿಕೃತ ಅಪಾಯಕಾರಿ/ಇ-ತ್ಯಾಜ್ಯ ಕೇಂದ್ರಕ್ಕೆ ನೀಡಿ."}[lang]
+            return _reply(follow, "context_followup")
+
+    result = classify_waste_item(raw, lang=lang)
+    if result.get("found"):
+        return _reply(_format_structured_reply(result, lang), "classified", _suggestions(lang))
+    return _reply(result["instructions"], "clarification", _suggestions(lang))
+
+
+def _suggestions(lang: str) -> list[str]:
+    if lang == "hi":
+        return ["इसे कैसे अलग करें?", "संग्रह का दिन क्या है?", "इसे सुरक्षित कैसे रखें?"]
+    if lang == "kn":
+        return ["ಇದನ್ನು ಹೇಗೆ ವಿಂಗಡಿಸಬೇಕು?", "ಸಂಗ್ರಹದ ದಿನ ಯಾವುದು?", "ಇದನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ಹೇಗೆ ಇಡಬೇಕು?"]
+    return ["How should I prepare it?", "When is collection day?", "How do I dispose of it safely?"]

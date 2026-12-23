@@ -3,8 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>403 - Administrator Access Prohibited in Browser</title>
+    <title data-i18n="blocked_page_title">403 - Administrator Access Prohibited in Browser</title>
     <link rel="stylesheet" href="/static/css/modern-theme.css">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/waste-recycling.svg') }}">
     <style>
         body {
             background: linear-gradient(135deg, #0f172a, #1e293b, #090d16);
@@ -81,27 +82,30 @@
         .btn-home:hover {
             background: #166534;
         }
+
     </style>
 </head>
 <body>
 
     <div class="blocked-card">
         <span class="shield-icon">🛡️ 🚫</span>
-        <h1>Admin Browser Access Disabled</h1>
+        <h1 data-i18n="blocked_title">Admin Browser Access Disabled</h1>
         
         <p>
-            To keep community records completely safe from unauthorized external access, <strong>the Administrator Portal does not open in web browsers.</strong>
+            <span data-i18n="blocked_copy">To keep community records completely safe from unauthorized external access, the Administrator Portal does not open in web browsers.</span>
         </p>
 
         <div class="vscode-badge">
-            <div style="color: #cbd5e1; margin-bottom: 8px; font-weight: bold;">💻 Authorized Access Method:</div>
+            <div style="color: #cbd5e1; margin-bottom: 8px; font-weight: bold;" data-i18n="blocked_method">💻 Authorized Access Method:</div>
             1. Open this project in <strong>VS Code</strong>.<br>
             2. Run the secure Administrator Console:<br>
             <code>python admin_desktop.py</code>
         </div>
 
-        <a href="/" class="btn-home">Return to Resident Home Page</a>
+        <a href="/" class="btn-home" data-i18n="blocked_return">Return to Resident Home Page</a>
     </div>
+
+    <script src="/static/js/i18n.js"></script>
 
 </body>
 </html>

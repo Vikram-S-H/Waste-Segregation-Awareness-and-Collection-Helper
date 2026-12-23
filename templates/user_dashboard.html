@@ -3,11 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Resident Dashboard | Waste Helper</title>
+    <title data-i18n="dashboard_title">My Resident Dashboard | Waste Helper</title>
     
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#15803d">
     <link rel="stylesheet" href="/static/css/modern-theme.css">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/waste-recycling.svg') }}">
     <style>
         .dashboard-container {
             max-width: 850px;
@@ -132,13 +133,88 @@
             padding: 35px 20px;
             color: #6b7280;
         }
+
+        .profile-dialog {
+            width: min(520px, calc(100% - 32px));
+            border: 0;
+            border-radius: 14px;
+            padding: 26px;
+            box-shadow: 0 24px 70px rgba(15, 23, 42, 0.3);
+        }
+
+        .profile-dialog::backdrop {
+            background: rgba(15, 23, 42, 0.62);
+        }
+
+        .profile-dialog h2 {
+            color: #0f172a;
+            margin: 0 0 8px;
+        }
+
+        .profile-dialog p {
+            color: #64748b;
+            font-size: 13px;
+            margin: 0 0 18px;
+        }
+
+        .profile-dialog label {
+            display: block;
+            color: #334155;
+            font-size: 13px;
+            font-weight: 600;
+            margin: 14px 0 6px;
+        }
+
+        .profile-dialog input {
+            box-sizing: border-box;
+            width: 100%;
+            border: 1px solid #cbd5e1;
+            border-radius: 7px;
+            padding: 10px 12px;
+            font: inherit;
+        }
+
+        .profile-dialog-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .profile-cancel {
+            background: #e2e8f0;
+            color: #334155;
+            border: 0;
+            border-radius: 7px;
+            padding: 9px 14px;
+            cursor: pointer;
+        }
+
+        .profile-alert {
+            border-radius: 8px;
+            padding: 12px 16px;
+            margin-bottom: 18px;
+            font-size: 14px;
+        }
+
+        .profile-alert.success {
+            background: #dcfce7;
+            border: 1px solid #86efac;
+            color: #166534;
+        }
+
+        .profile-alert.error {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #991b1b;
+        }
     </style>
 </head>
 <body>
 
     <header class="app-header">
         <a href="/" class="brand-wrapper">
-            <span class="brand-icon">♻️</span>
+            <img class="brand-mark" src="{{ url_for('static', filename='icons/waste-recycling.svg') }}" alt="">
             <div>
                 <div class="brand-title" data-i18n="app_title">Waste Segregation & Collection Helper</div>
                 <div class="brand-subtitle" data-i18n="app_subtitle">Building a cleaner, greener community together</div>
@@ -146,75 +222,66 @@
         </a>
 
         <div class="header-controls">
-            <div class="lang-switcher">
-                <button class="lang-btn active" data-lang="en" onclick="setLanguage('en')">EN</button>
-                <button class="lang-btn" data-lang="hi" onclick="setLanguage('hi')">हिंदी</button>
-                <button class="lang-btn" data-lang="kn" onclick="setLanguage('kn')">ಕನ್ನಡ</button>
-            </div>
             <div id="network-status-container"></div>
         </div>
     </header>
 
-    <nav class="main-nav">
-        <a href="/" data-i18n="nav_home">Home</a>
-        <a href="/awareness" data-i18n="nav_awareness">Awareness</a>
-        <a href="/classification" data-i18n="nav_classification">Classification</a>
-        <a href="/schedules" data-i18n="nav_schedules">Schedules</a>
-        <a href="/request" class="request-cta" data-i18n="nav_request">♻ Request Collection</a>
-        <a href="/user-dashboard" class="active" data-i18n="nav_dashboard">My Dashboard</a>
-        <a href="/user-logout" data-i18n="nav_logout">Logout</a>
-    </nav>
+    {% from "_public_nav.html" import public_nav %}
+{{ public_nav() }}
 
     <main class="page-container dashboard-container">
         <input type="hidden" id="dashboard-csrf-token" name="csrf_token" value="{{ csrf_token }}">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="profile-alert {{ category }}" role="alert">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
         {% if request.args.get('status') == 'submitted' %}
             <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 14px;">
-                ✅ Collection request submitted successfully! You will receive confirmation and schedule updates here.
+                <span data-i18n="request_submitted">✅ Collection request submitted successfully! You will receive confirmation and schedule updates here.</span>
             </div>
         {% endif %}
         {% if request.args.get('canceled') %}
             <div style="background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 14px;">
-                ✓ Collection request cancelled successfully.
+                <span data-i18n="request_canceled">✓ Collection request cancelled successfully.</span>
             </div>
         {% endif %}
 
         <!-- Welcome Card -->
         <div class="welcome-card">
             <div class="welcome-text">
-                <h2>Welcome, {{ user_name }}! 👋</h2>
-                <p>Track your submitted waste collection requests and monitor municipal pickup status.</p>
+                <h2><span data-i18n="dashboard_welcome">Welcome,</span> {{ user_name }}! 👋</h2>
+                <p data-i18n="dashboard_track">Track your submitted waste collection requests and monitor municipal pickup status.</p>
             </div>
-            <a href="/request" class="btn-primary" data-i18n="nav_request">
-                + Raise New Request
-            </a>
-        </div>
-
-        <!-- Resident Eco-Impact & Gamification Karma Score -->
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax
-            <div style="background: white; border: 1px solid #bbf7d0; border-left: 5px solid #16a34a; border-radius: 10px; padding: 16px; box-shadow: var(--shadow-sm);">
-                <div style="font-size: 12px; color: #166534; font-weight: 700; text-transform: uppercase;">🌱 Eco-Karma Points</div>
-                <div style="font-size: 24px; font-weight: 800; color: #15803d; margin-top: 4px;">{{ eco_stats.points }} pts</div>
-                <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Earned for responsible segregation</div>
-            </div>
-
-            <div style="background: white; border: 1px solid #fed7aa; border-left: 5px solid #f97316; border-radius: 10px; padding: 16px; box-shadow: var(--shadow-sm);">
-                <div style="font-size: 12px; color: #c2410c; font-weight: 700; text-transform: uppercase;">🎖️ Community Badge</div>
-                <div style="font-size: 16px; font-weight: 800; color: #ea580c; margin-top: 8px;">{{ eco_stats.badge }}</div>
-                <div style="font-size: 11px; color: #64748b; margin-top: 4px;">Tier based on pickups completed</div>
-            </div>
-
-            <div style="background: white; border: 1px solid #bfdbfe; border-left: 5px solid #3b82f6; border-radius: 10px; padding: 16px; box-shadow: var(--shadow-sm);">
-                <div style="font-size: 12px; color: #1e40af; font-weight: 700; text-transform: uppercase;">⚖️ Diverted from Landfill</div>
-                <div style="font-size: 24px; font-weight: 800, color: #2563eb; margin-top: 4px;">{{ eco_stats.kg_diverted }} kg</div>
-                <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Organic & recyclable stream</div>
-            </div>
-
-            <div style="background: white; border: 1px solid #e2e8f0; border-left: 5px solid #10b981; border-radius: 10px; padding: 16px; box-shadow: var(--shadow-sm);">
-                <div style="font-size: 12px; color: #047857; font-weight: 700; text-transform: uppercase;">🌍 Carbon Prevented</div>
-                <div style="font-size: 24px; font-weight: 800; color: #059669; margin-top: 4px;">{{ eco_stats.co2_saved }} kg</div>
-                <div style="font-size: 11px; color: #64748b; margin-top: 2px;">Methane emission reduction</div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <a href="/request" class="btn-primary" data-i18n="nav_request">
+                    + Raise New Request
+                </a>
+                <a href="#feedback" class="btn-secondary" style="text-decoration:none;">Send Feedback</a>
+                <a href="/change-password" class="btn-secondary" style="text-decoration:none;">Change Password</a>
+                <button type="button" class="btn-secondary" id="openProfileOptions" data-i18n="dashboard_more_options">More Options</button>
             </div>
         </div>
+
+        <!-- Request Status Summary Row -->
+        {% set pending_req_cnt = collection_requests | selectattr('status', 'equalto', 'Pending') | list | length %}
+        {% set approved_req_cnt = collection_requests | selectattr('status', 'equalto', 'Approved') | list | length %}
+        {% set completed_req_cnt = collection_requests | selectattr('status', 'equalto', 'Completed') | list | length %}
+        <div class="dashboard-kpi-row">
+            <div class="dash-kpi"><span data-i18n="dashboard_total">Total Requests</span><strong>{{ collection_requests|length }}</strong></div>
+            <div class="dash-kpi" style="border-left:4px solid #f59e0b;"><span data-i18n="dashboard_pending">Pending</span><strong style="color:#d97706;">{{ pending_req_cnt }}</strong></div>
+            <div class="dash-kpi" style="border-left:4px solid #2563eb;"><span data-i18n="dashboard_approved">Approved</span><strong style="color:#2563eb;">{{ approved_req_cnt }}</strong></div>
+            <div class="dash-kpi" style="border-left:4px solid #16a34a;"><span data-i18n="dashboard_completed">Completed</span><strong style="color:#16a34a;">{{ completed_req_cnt }}</strong></div>
+        </div>
+
+        {% if user %}
+        <div class="notif-card" style="padding:16px 22px;margin-bottom:20px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;font-size:13.5px;">
+            <div><strong data-i18n="dashboard_account">👤 Account:</strong> {{ user["name"] }} ({{ user["username"] }})</div>
+            <div><strong data-i18n="dashboard_mobile">📞 Mobile:</strong> {{ user["phone"] }}</div>
+            <div><strong>✉ Email:</strong> {{ user["email"] or 'Not added' }} {% if user["email_verified"] %}<span style="color:#15803d;font-weight:700;">Verified</span>{% else %}<a href="/add-email" style="color:#15803d;font-weight:700;">Add &amp; verify email</a>{% endif %}</div>
+            <div><strong data-i18n="dashboard_address">🏠 Address:</strong> {{ user["address"] }}</div>
+        </div>
+        {% endif %}
 
         <!-- Dynamic Offline Buffer Area (Rendered by offline-sync.js if requests were submitted offline) -->
         <div id="offline-buffered-list"></div>
@@ -223,12 +290,12 @@
         {% if notifications %}
         <div class="notif-card" id="notifications-panel">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
-                <h3 style="color: var(--primary); margin: 0;">🔔 Platform Notifications</h3>
+                <h3 style="color: var(--primary); margin: 0;" data-i18n="dashboard_notifications">🔔 Platform Notifications</h3>
                 {% set unread_cnt = notifications | selectattr('is_read', 'equalto', 0) | list | length %}
                 {% if unread_cnt > 0 %}
                 <button type="button" onclick="window.wasteNotifications && window.wasteNotifications.markRead(null).then(() => window.location.reload())"
                         style="background: #15803d; color: white; border: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;">
-                    Mark All Read ({{ unread_cnt }})
+                    <span data-i18n="dashboard_mark_read">Mark All Read</span> ({{ unread_cnt }})
                 </button>
                 {% endif %}
             </div>
@@ -236,7 +303,7 @@
                 <div class="notif-item {% if not n['is_read'] %}unread{% endif %}">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;">
                         <strong style="color: #0f172a; font-size: 14px;">
-                            {% if n["notif_type"] == "postponed" %}🗓️{% elif n["notif_type"] == "approved" %}✅{% else %}⏰{% endif %}
+                            {% if n["notif_type"] == "postponed" %}🗓️{% elif n["notif_type"] == "approved" %}✅{% elif n["notif_type"] in ["feedback_viewed", "feedback_response"] %}💬{% else %}⏰{% endif %}
                             {{ n["title"] }}
                         </strong>
                         <span style="font-size: 11.5px; color: #64748b;">{{ n["created_at"] }}</span>
@@ -247,11 +314,62 @@
         </div>
         {% endif %}
 
+        <!-- Resident Feedback: messages stay private to this user and the administrator. -->
+        <section class="requests-card" id="feedback" aria-labelledby="feedbackTitle">
+            <h3 id="feedbackTitle" style="color:var(--primary);margin-top:0;">Feedback &amp; Help</h3>
+            <p style="color:var(--text-muted);font-size:13.5px;">Facing a schedule, collection, classification or website issue? Send a message to the administrator.</p>
+            <form action="/feedback" method="POST" style="display:grid;gap:12px;max-width:720px;">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <label for="feedbackCategory" style="font-weight:600;font-size:13px;">Category</label>
+                <select id="feedbackCategory" name="category" required style="padding:11px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;">
+                    <option>Collection schedule</option>
+                    <option>Collection request</option>
+                    <option>Waste classification</option>
+                    <option>Website or login</option>
+                    <option>Other</option>
+                </select>
+                <label for="feedbackSubject" style="font-weight:600;font-size:13px;">Subject</label>
+                <input id="feedbackSubject" name="subject" maxlength="100" required placeholder="Briefly describe the issue" style="padding:11px;border:1px solid #cbd5e1;border-radius:8px;">
+                <label for="feedbackMessage" style="font-weight:600;font-size:13px;">Message</label>
+                <textarea id="feedbackMessage" name="message" rows="4" maxlength="2000" required placeholder="Explain what happened or what help you need" style="padding:11px;border:1px solid #cbd5e1;border-radius:8px;resize:vertical;"></textarea>
+                <button type="submit" class="btn-primary" style="justify-self:start;">Send Feedback</button>
+            </form>
+
+            <div style="border-top:1px solid #e2e8f0;margin-top:24px;padding-top:18px;">
+                <h4 style="margin:0 0 12px;color:#0f172a;">Your Feedback &amp; Admin Responses</h4>
+                {% if feedback_items %}
+                    {% for feedback in feedback_items %}
+                    <article style="border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin:10px 0;background:#fbfdff;">
+                        <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                            <strong>{{ feedback['subject'] }}</strong>
+                            <small style="color:#64748b;">{{ feedback['created_at'] }}</small>
+                        </div>
+                        <div style="font-size:12px;color:#64748b;margin:4px 0 8px;">{{ feedback['category'] }}</div>
+                        <p style="white-space:pre-wrap;margin:0;color:#334155;">{{ feedback['message'] }}</p>
+                        {% if feedback['viewed_at'] %}
+                        <p style="margin:10px 0 0;color:#166534;font-size:13px;font-weight:600;">✓ The administrator has viewed this feedback.</p>
+                        {% else %}
+                        <p style="margin:10px 0 0;color:#64748b;font-size:13px;">Waiting for the administrator to view your feedback.</p>
+                        {% endif %}
+                        {% if feedback['admin_response'] %}
+                        <div style="margin-top:12px;padding:12px;border-radius:8px;background:#f0fdf4;border:1px solid #bbf7d0;">
+                            <strong style="color:#166534;">Administrator response{% if feedback['responded_at'] %} · {{ feedback['responded_at'] }}{% endif %}</strong>
+                            <p style="white-space:pre-wrap;margin:7px 0 0;color:#14532d;">{{ feedback['admin_response'] }}</p>
+                        </div>
+                        {% endif %}
+                    </article>
+                    {% endfor %}
+                {% else %}
+                    <p style="color:#64748b;font-size:13px;">You have not sent feedback yet.</p>
+                {% endif %}
+            </div>
+        </section>
+
         <!-- Requests History Card -->
         <div class="requests-card">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-                <h3 style="color: var(--primary); margin: 0;">My Collection Requests</h3>
-                <span style="font-size: 13px; color: var(--text-muted);">Total: {{ collection_requests|length }}</span>
+                <h3 style="color: var(--primary); margin: 0;" data-i18n="dashboard_requests">My Collection Requests</h3>
+                <span style="font-size: 13px; color: var(--text-muted);"><span data-i18n="dashboard_total_label">Total:</span> {{ collection_requests|length }}</span>
             </div>
 
             {% if collection_requests %}
@@ -263,22 +381,29 @@
                                 <span style="font-size: 12px; color: #94a3b8; margin-left: 8px;">#REQ-{{ item["id"] }}</span>
                             </div>
                             <div class="req-meta">
-                                📅 Pickup Date: <strong>{{ item["collection_date"] }}</strong>
+                                📅 <span data-i18n="dashboard_pickup_date">Pickup Date:</span> <strong>{{ item["collection_date"] }}</strong>
                                 {% if item["scheduled_time"] %}
-                                    • ⏰ Time: <strong>{{ item["scheduled_time"] }}</strong>
+                                    • ⏰ <span data-i18n="dashboard_time">Time:</span> <strong>{{ item["scheduled_time"] }}</strong>
                                 {% endif %}
                                 {% if item["previous_date"] %}
-                                    • <span style="color: #c2410c;">Postponed from {{ item["previous_date"] }}</span>
+                                    • <span style="color: #c2410c;"><span data-i18n="dashboard_postponed_from">Postponed from</span> {{ item["previous_date"] }}</span>
                                 {% endif %}
                                 {% if item["postponed_reason"] %}
                                     • <span style="color: #9a3412;">{{ item["postponed_reason"] }}</span>
                                 {% endif %}
                                 {% if item["instructions"] %}
-                                    • Note: <em>"{{ item["instructions"] }}"</em>
+                                    • <span data-i18n="dashboard_note">Note:</span> <em>"{{ item["instructions"] }}"</em>
                                 {% endif %}
                                 {% if item["sync_source"] == 'offline_buffer' %}
-                                    • <span style="color: #d97706; font-size: 11px;">⚡ Synced from Offline Buffer</span>
+                                    • <span style="color: #d97706; font-size: 11px;">⚡ <span data-i18n="dashboard_synced">Synced from Offline Buffer</span></span>
                                 {% endif %}
+                            </div>
+                            <div style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:11.5px;font-weight:600;">
+                                <span style="color:#15803d;">✓ <span data-i18n="dashboard_submitted">Submitted</span></span>
+                                <span style="color:#cbd5e1;">→</span>
+                                <span style="color:{{ '#2563eb' if item['status'] in ('Approved', 'Completed') else '#94a3b8' }};">{{ '✓' if item['status'] in ('Approved', 'Completed') else '○' }} <span data-i18n="dashboard_approved">Approved</span></span>
+                                <span style="color:#cbd5e1;">→</span>
+                                <span style="color:{{ '#16a34a' if item['status'] == 'Completed' else '#94a3b8' }};">{{ '✓' if item['status'] == 'Completed' else '○' }} <span data-i18n="dashboard_completed">Completed</span></span>
                             </div>
                         </div>
 
@@ -315,6 +440,25 @@
                 </div>
             {% endif %}
         </div>
+
+        <dialog id="profileOptionsDialog" class="profile-dialog">
+            <form action="/user-profile" method="POST">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <h2>Update Contact Details</h2>
+                <p>Changes apply to your account and future requests. Existing requests keep the details submitted with them.</p>
+                <label for="profilePhone">Mobile number</label>
+                <input type="tel" id="profilePhone" name="phone" value="{{ user['phone'] }}"
+                    pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" autocomplete="tel" required>
+                <label for="profileAddress">Complete address</label>
+                <input type="text" id="profileAddress" name="address" value="{{ user['address'] }}"
+                    minlength="8" maxlength="250" autocomplete="street-address" required>
+                <small style="display:block;color:#64748b;margin-top:6px;">Address service is currently limited to Mosale Hosahalli (573212).</small>
+                <div class="profile-dialog-actions">
+                    <button type="button" class="profile-cancel" id="closeProfileOptions">Cancel</button>
+                    <button type="submit" class="btn-primary">Save Changes</button>
+                </div>
+            </form>
+        </dialog>
     </main>
 
     <footer class="app-footer">
@@ -325,5 +469,15 @@
     <script src="/static/js/offline-sync.js"></script>
     <script src="/static/js/notifications.js"></script>
     <script src="/static/js/ai-widget.js"></script>
+    <script>
+        (function () {
+            const dialog = document.getElementById('profileOptionsDialog');
+            document.getElementById('openProfileOptions')?.addEventListener('click', () => dialog.showModal());
+            document.getElementById('closeProfileOptions')?.addEventListener('click', () => dialog.close());
+            if (new URLSearchParams(window.location.search).get('edit_profile') === '1') {
+                dialog.showModal();
+            }
+        })();
+    </script>
 </body>
 </html>

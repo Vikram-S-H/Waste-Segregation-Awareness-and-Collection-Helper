@@ -11,8 +11,15 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATABASE_FOLDER = os.path.join(BASE_DIR, "database")
 os.makedirs(DATABASE_FOLDER, exist_ok=True)
 
-# Set the absolute database path
-DATABASE_PATH = os.path.join(DATABASE_FOLDER, "waste_management.db")
+# Allow a hosting provider or persistent volume to supply a durable database path.
+# The default remains the project's existing SQLite file for local development.
+_configured_database_path = os.environ.get("DATABASE_PATH", "").strip()
+DATABASE_PATH = (
+    os.path.abspath(os.path.expanduser(_configured_database_path))
+    if _configured_database_path
+    else os.path.join(DATABASE_FOLDER, "waste_management.db")
+)
+os.makedirs(os.path.dirname(DATABASE_PATH), exist_ok=True)
 
 WASTE_ALLOWED_WEEKDAYS = {
     "Wet Waste": [0, 2, 4],       # Mon, Wed, Fri
@@ -160,7 +167,9 @@ def create_users_table():
             last_login TEXT,
             eco_points INTEGER DEFAULT 50,
             badge TEXT DEFAULT 'Green Starter',
-            phone_verified INTEGER DEFAULT 0
+            phone_verified INTEGER DEFAULT 0,
+            email TEXT,
+            email_verified INTEGER DEFAULT 0
         )
     """)
 
@@ -182,6 +191,13 @@ def create_users_table():
         cursor.execute("ALTER TABLE users ADD COLUMN badge TEXT DEFAULT 'Green Starter'")
     if "phone_verified" not in columns:
         cursor.execute("ALTER TABLE users ADD COLUMN phone_verified INTEGER DEFAULT 0")
+    if "email" not in columns:
+        cursor.execute("ALTER TABLE users ADD COLUMN email TEXT")
+    if "email_verified" not in columns:
+        cursor.execute("ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0")
+
+    # One verified account per email address; legacy accounts may still have NULL email.
+    cursor.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_nocase ON users(email COLLATE NOCASE) WHERE email IS NOT NULL AND email != ''")
 
     existing_users = cursor.execute("SELECT id, username FROM users").fetchall()
     used_usernames = set()
@@ -223,6 +239,22 @@ def create_security_table():
     connection.close()
 
 
+def create_admin_login_attempts_table():
+    """Persists browser-admin failed login counts independently of resident accounts."""
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS admin_login_attempts (
+            ip_address TEXT PRIMARY KEY,
+            failed_attempts INTEGER NOT NULL DEFAULT 0,
+            locked_until TEXT,
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    connection.commit()
+    connection.close()
+
+
 def create_notifications_table():
     """Stores resident popup notifications and SMS alert delivery records."""
     connection = get_connection()
@@ -250,15 +282,71 @@ def create_notifications_table():
     connection.close()
 
 
+def create_email_otp_table():
+    """Stores short-lived, single-use email verification and password OTP challenges."""
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS email_otp_challenges (
+            id TEXT PRIMARY KEY,
+            email TEXT NOT NULL,
+            purpose TEXT NOT NULL,
+            user_id INTEGER,
+            payload_json TEXT,
+            otp_hash TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            attempts INTEGER NOT NULL DEFAULT 0,
+            resend_count INTEGER NOT NULL DEFAULT 0,
+            last_sent_at TEXT NOT NULL,
+            verified_at TEXT,
+            consumed_at TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_email_otp_email_created ON email_otp_challenges(email, created_at)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_email_otp_expiry ON email_otp_challenges(expires_at)")
+    connection.commit()
+    connection.close()
+
+
+def create_feedback_table():
+    """Stores resident feedback and admin view/response state."""
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS user_feedback (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            category TEXT NOT NULL,
+            subject TEXT NOT NULL,
+            message TEXT NOT NULL,
+            viewed_at TEXT,
+            admin_response TEXT,
+            responded_at TEXT,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        )
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_feedback_user_created ON user_feedback(user_id, created_at)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_user_feedback_created ON user_feedback(created_at)")
+    connection.commit()
+    connection.close()
+
+
 def init_all_tables():
     create_table()
     create_users_table()
     create_security_table()
+    create_admin_login_attempts_table()
     create_notifications_table()
+    create_email_otp_table()
+    create_feedback_table()
 
     connection = get_connection()
     cursor = connection.cursor()
     cursor.execute("DROP TABLE IF EXISTS phone_otps")
+    # Expired/consumed OTPs are housekeeping only; active challenges are retained.
+    cursor.execute("DELETE FROM email_otp_challenges WHERE expires_at < datetime('now', '-1 day') OR consumed_at IS NOT NULL")
     connection.commit()
     connection.close()
 
@@ -288,7 +376,7 @@ def clear_all_user_data():
     """Deletes all resident user records, requests, notifications, OTPs, and security logs cleanly."""
     connection = get_connection()
     cursor = connection.cursor()
-    for tbl in ("notifications", "collection_requests", "users", "security_logs"):
+    for tbl in ("email_otp_challenges", "user_feedback", "notifications", "collection_requests", "users", "security_logs"):
         cursor.execute(f"DELETE FROM {tbl}")
     cursor.execute("DELETE FROM sqlite_sequence")
     connection.commit()
@@ -300,14 +388,15 @@ def normalize_username(username):
     return str(username or "").strip().lower()
 
 
-def register_user(name, phone, address, username, password_hash, salt=None, phone_verified=0):
+def register_user(name, phone, address, username, password_hash, salt=None, phone_verified=0, email=None, email_verified=0):
     connection = get_connection()
     cursor = connection.cursor()
 
     cursor.execute("""
-        INSERT INTO users (name, phone, address, username, password, salt, eco_points, badge, phone_verified)
-        VALUES (?, ?, ?, ?, ?, ?, 50, 'Green Starter', ?)
-    """, (name, phone, address, normalize_username(username), password_hash, salt, 1 if phone_verified else 0))
+        INSERT INTO users (name, phone, address, username, password, salt, eco_points, badge, phone_verified, email, email_verified)
+        VALUES (?, ?, ?, ?, ?, ?, 50, 'Green Starter', ?, ?, ?)
+    """, (name, phone, address, normalize_username(username), password_hash, salt,
+          1 if phone_verified else 0, (email or None), 1 if email_verified else 0))
 
     connection.commit()
     connection.close()
@@ -339,6 +428,259 @@ def get_user_by_id(user_id):
     user = cursor.fetchone()
     connection.close()
     return user
+
+
+def get_user_by_email(email, verified_only=False):
+    connection = get_connection()
+    cursor = connection.cursor()
+    query = "SELECT * FROM users WHERE email = ? COLLATE NOCASE"
+    if verified_only:
+        query += " AND email_verified = 1"
+    cursor.execute(query, (str(email or "").strip().lower(),))
+    user = cursor.fetchone()
+    connection.close()
+    return user
+
+
+def update_user_password(user_id, password_hash, salt):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("UPDATE users SET password = ?, salt = ?, failed_attempts = 0, locked_until = NULL WHERE id = ?",
+                   (password_hash, salt, user_id))
+    updated = cursor.rowcount > 0
+    connection.commit()
+    connection.close()
+    return updated
+
+
+def update_password_with_verified_otp(challenge_id, user_id, password_hash, salt):
+    """Atomically consume a verified, unexpired OTP and update its account password."""
+    connection = get_connection()
+    try:
+        cursor = connection.cursor()
+        cursor.execute("BEGIN IMMEDIATE")
+        cursor.execute("""
+            UPDATE email_otp_challenges
+            SET consumed_at = CURRENT_TIMESTAMP
+            WHERE id = ? AND user_id = ?
+              AND purpose IN ('password_reset', 'change_password')
+              AND verified_at IS NOT NULL AND consumed_at IS NULL
+              AND datetime(expires_at) >= datetime('now', 'localtime')
+        """, (challenge_id, user_id))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False
+        cursor.execute("""
+            UPDATE users
+            SET password = ?, salt = ?, failed_attempts = 0, locked_until = NULL
+            WHERE id = ?
+        """, (password_hash, salt, user_id))
+        if cursor.rowcount != 1:
+            connection.rollback()
+            return False
+        connection.commit()
+        return True
+    except Exception:
+        connection.rollback()
+        raise
+    finally:
+        connection.close()
+
+
+def update_user_email(user_id, email):
+    connection = get_connection()
+    cursor = connection.cursor()
+    try:
+        cursor.execute("UPDATE users SET email = ?, email_verified = 1 WHERE id = ?",
+                       (str(email or "").strip().lower(), user_id))
+        updated = cursor.rowcount > 0
+        connection.commit()
+    except sqlite3.IntegrityError:
+        connection.rollback()
+        updated = False
+    finally:
+        connection.close()
+    return updated
+
+
+def create_email_otp_challenge(challenge_id, email, purpose, otp_hash, expires_at,
+                               last_sent_at, user_id=None, payload_json=None):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("""
+        INSERT INTO email_otp_challenges
+        (id, email, purpose, user_id, payload_json, otp_hash, expires_at, last_sent_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    """, (challenge_id, str(email).strip().lower(), purpose, user_id, payload_json,
+          otp_hash, expires_at, last_sent_at))
+    connection.commit()
+    connection.close()
+
+
+def get_email_otp_challenge(challenge_id):
+    if not challenge_id:
+        return None
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("SELECT * FROM email_otp_challenges WHERE id = ?", (challenge_id,))
+    row = cursor.fetchone()
+    connection.close()
+    return row
+
+
+def count_recent_email_otp_challenges(email, purpose, minutes=60):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("""
+        SELECT COUNT(*) AS total FROM email_otp_challenges
+        WHERE email = ? COLLATE NOCASE AND purpose = ?
+          AND created_at >= datetime('now', ?)
+    """, (str(email).strip().lower(), purpose, f"-{int(minutes)} minutes"))
+    total = int(cursor.fetchone()["total"])
+    connection.close()
+    return total
+
+
+def update_email_otp_challenge_code(challenge_id, otp_hash, expires_at, last_sent_at):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("""
+        UPDATE email_otp_challenges
+        SET otp_hash = ?, expires_at = ?, last_sent_at = ?,
+            attempts = 0, resend_count = resend_count + 1, verified_at = NULL
+        WHERE id = ? AND consumed_at IS NULL
+    """, (otp_hash, expires_at, last_sent_at, challenge_id))
+    updated = cursor.rowcount > 0
+    connection.commit()
+    connection.close()
+    return updated
+
+
+def increment_email_otp_attempt(challenge_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("UPDATE email_otp_challenges SET attempts = attempts + 1 WHERE id = ? AND consumed_at IS NULL",
+                   (challenge_id,))
+    connection.commit()
+    connection.close()
+
+
+def verify_email_otp_challenge(challenge_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("""
+        UPDATE email_otp_challenges SET verified_at = CURRENT_TIMESTAMP
+        WHERE id = ? AND consumed_at IS NULL AND verified_at IS NULL AND attempts < 5
+    """, (challenge_id,))
+    verified = cursor.rowcount > 0
+    connection.commit()
+    connection.close()
+    return verified
+
+
+def consume_email_otp_challenge(challenge_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("UPDATE email_otp_challenges SET consumed_at = CURRENT_TIMESTAMP WHERE id = ? AND consumed_at IS NULL",
+                   (challenge_id,))
+    consumed = cursor.rowcount > 0
+    connection.commit()
+    connection.close()
+    return consumed
+
+
+def delete_email_otp_challenge(challenge_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("DELETE FROM email_otp_challenges WHERE id = ?", (challenge_id,))
+    connection.commit()
+    connection.close()
+
+
+def add_user_feedback(user_id, category, subject, message):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("""
+        INSERT INTO user_feedback (user_id, category, subject, message)
+        VALUES (?, ?, ?, ?)
+    """, (user_id, category, subject, message))
+    feedback_id = cursor.lastrowid
+    connection.commit()
+    connection.close()
+    return feedback_id
+
+
+def get_user_feedback(user_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("SELECT * FROM user_feedback WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user_id,))
+    rows = [dict(row) for row in cursor.fetchall()]
+    connection.close()
+    return rows
+
+
+def get_all_feedback():
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("""
+        SELECT f.*, u.name AS user_name, u.username, u.email, u.phone
+        FROM user_feedback f JOIN users u ON u.id = f.user_id
+        ORDER BY f.created_at DESC, f.id DESC
+    """)
+    rows = [dict(row) for row in cursor.fetchall()]
+    connection.close()
+    return rows
+
+
+def mark_feedback_viewed(feedback_id):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute(
+        "UPDATE user_feedback SET viewed_at = CURRENT_TIMESTAMP WHERE id = ? AND viewed_at IS NULL",
+        (feedback_id,),
+    )
+    changed = cursor.rowcount == 1
+    cursor.execute("SELECT * FROM user_feedback WHERE id = ?", (feedback_id,))
+    row = cursor.fetchone()
+    connection.commit()
+    connection.close()
+    return row, changed
+
+
+def save_feedback_response(feedback_id, response_text):
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("""
+        UPDATE user_feedback SET admin_response = ?, responded_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+    """, (response_text, feedback_id))
+    updated = cursor.rowcount > 0
+    cursor.execute("SELECT * FROM user_feedback WHERE id = ?", (feedback_id,))
+    row = cursor.fetchone()
+    connection.commit()
+    connection.close()
+    return row if updated else None
+
+
+def update_user_contact_details(user_id, phone, address):
+    """Updates a resident's phone and address unless the phone belongs to another account."""
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("""
+        UPDATE users
+        SET phone = ?,
+            address = ?,
+            phone_verified = CASE WHEN phone != ? THEN 0 ELSE phone_verified END
+        WHERE id = ?
+          AND NOT EXISTS (
+              SELECT 1 FROM users AS existing
+              WHERE existing.phone = ? AND existing.id != ?
+          )
+    """, (phone, address, phone, user_id, phone, user_id))
+    updated = cursor.rowcount > 0
+    connection.commit()
+    connection.close()
+    return updated
 
 
 def record_login_failure(username, max_attempts=5, lockout_minutes=5):
@@ -401,6 +743,72 @@ def is_account_locked(username):
             pass
 
     return False, 0
+
+
+def is_admin_ip_locked(ip_address):
+    """Checks the browser-admin lockout associated with the request IP address."""
+    ip_address = str(ip_address or "unknown")[:64]
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("SELECT locked_until FROM admin_login_attempts WHERE ip_address = ?", (ip_address,))
+    row = cursor.fetchone()
+    connection.close()
+
+    if row and row["locked_until"]:
+        try:
+            lock_time = datetime.fromisoformat(row["locked_until"])
+            if datetime.now() < lock_time:
+                return True, max(1, int((lock_time - datetime.now()).total_seconds()))
+        except (TypeError, ValueError):
+            pass
+    return False, 0
+
+
+def record_admin_login_failure(ip_address, max_attempts=5, lockout_minutes=5):
+    """Records an admin login failure and locks that source IP after repeated attempts."""
+    ip_address = str(ip_address or "unknown")[:64]
+    now = datetime.now()
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("BEGIN IMMEDIATE")
+    cursor.execute(
+        "SELECT failed_attempts, locked_until FROM admin_login_attempts WHERE ip_address = ?",
+        (ip_address,),
+    )
+    row = cursor.fetchone()
+
+    attempts = row["failed_attempts"] if row else 0
+    if row and row["locked_until"]:
+        try:
+            if datetime.fromisoformat(row["locked_until"]) <= now:
+                attempts = 0
+        except (TypeError, ValueError):
+            attempts = 0
+
+    attempts += 1
+    locked_until = (now + timedelta(minutes=lockout_minutes)).isoformat() if attempts >= max_attempts else None
+    cursor.execute("""
+        INSERT INTO admin_login_attempts (ip_address, failed_attempts, locked_until, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(ip_address) DO UPDATE SET
+            failed_attempts = excluded.failed_attempts,
+            locked_until = excluded.locked_until,
+            updated_at = excluded.updated_at
+    """, (ip_address, attempts, locked_until, now.isoformat()))
+    # Keep stale one-off addresses from growing this table indefinitely.
+    cursor.execute("DELETE FROM admin_login_attempts WHERE updated_at < ?", ((now - timedelta(days=30)).isoformat(),))
+    connection.commit()
+    connection.close()
+
+
+def reset_admin_login_failures(ip_address):
+    """Clears a successful browser-admin login's IP-based failure counter."""
+    ip_address = str(ip_address or "unknown")[:64]
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("DELETE FROM admin_login_attempts WHERE ip_address = ?", (ip_address,))
+    connection.commit()
+    connection.close()
 
 
 def log_security_event(event_type, username, ip_address, details=""):
@@ -516,9 +924,6 @@ def save_request(user_id, name, phone, address, waste_type,
     req_id = cursor.lastrowid
     connection.close()
 
-    if user_id:
-        award_user_points(user_id, 15)  # +15 eco-points for scheduling collection
-
     return req_id
 
 
@@ -627,9 +1032,6 @@ def batch_sync_requests(user_id, user_name, user_phone, user_address, requests_p
     connection.commit()
     connection.close()
 
-    if user_id and synced_items:
-        award_user_points(user_id, len(synced_items) * 20)  # +20 points for synced items
-
     return synced_items, skipped_items
 
 
@@ -645,63 +1047,6 @@ def update_request_status(request_id, status):
 
     connection.commit()
     connection.close()
-
-
-def award_user_points(user_id, points):
-    """Awards eco-points and updates resident badges based on milestones."""
-    connection = get_connection()
-    cursor = connection.cursor()
-
-    cursor.execute("SELECT eco_points FROM users WHERE id = ?", (user_id,))
-    row = cursor.fetchone()
-    if row:
-        new_points = (row["eco_points"] or 50) + points
-        badge = "Green Starter"
-        if new_points >= 250:
-            badge = "Zero-Waste Champion 🏆"
-        elif new_points >= 150:
-            badge = "Eco Warrior 🌿"
-        elif new_points >= 90:
-            badge = "Recycling Pro ♻️"
-
-        cursor.execute("UPDATE users SET eco_points = ?, badge = ? WHERE id = ?", (new_points, badge, user_id))
-        connection.commit()
-
-    connection.close()
-
-
-def get_user_eco_stats(user_id):
-    """Calculates resident eco-karma score, waste diverted (kg), and CO2 saved."""
-    connection = get_connection()
-    cursor = connection.cursor()
-
-    cursor.execute("SELECT eco_points, badge FROM users WHERE id = ?", (user_id,))
-    user = cursor.fetchone()
-
-    cursor.execute("SELECT COUNT(*) as total_reqs, status FROM collection_requests WHERE user_id = ? GROUP BY status", (user_id,))
-    status_counts = {r["status"]: r["total_reqs"] for r in cursor.fetchall()}
-    
-    total = sum(status_counts.values())
-    completed = status_counts.get("Completed", 0)
-    approved = status_counts.get("Approved", 0)
-
-    # Environmental Impact Estimates
-    kg_diverted = round(total * 4.2, 1)  # approx 4.2 kg per pickup request
-    co2_saved = round(total * 2.8, 1)    # approx 2.8 kg CO2e saved from landfill methane
-
-    points = user["eco_points"] if user and user["eco_points"] is not None else 50
-    badge = user["badge"] if user and user["badge"] else "Green Starter"
-
-    connection.close()
-    return {
-        "points": points,
-        "badge": badge,
-        "total_requests": total,
-        "completed": completed,
-        "approved": approved,
-        "kg_diverted": kg_diverted,
-        "co2_saved": co2_saved
-    }
 
 
 def cancel_user_request(request_id, user_id):
@@ -973,6 +1318,11 @@ def postpone_collection_request(request_id, new_date=None, scheduled_time=None, 
     row_dict = dict(row)
     old_date = row_dict["collection_date"]
     clean_date = (new_date or "").strip()
+    clean_time = (scheduled_time or "").strip()
+    clean_reason = (reason or "").strip()
+    if len(clean_time) > 80 or len(clean_reason) > 250:
+        connection.close()
+        return None, "Scheduling time must be 80 characters or fewer and the reason 250 characters or fewer."
     if not clean_date:
         try:
             ref_base = max(date.fromisoformat(old_date), date.today())
@@ -988,20 +1338,38 @@ def postpone_collection_request(request_id, new_date=None, scheduled_time=None, 
         if parsed_new < date.today():
             connection.close()
             return None, "New postponed date cannot be in the past."
+        try:
+            parsed_old = date.fromisoformat(old_date)
+        except (TypeError, ValueError):
+            parsed_old = date.today()
+        if parsed_new <= parsed_old:
+            connection.close()
+            return None, "New postponed date must be after the current collection date."
+        allowed_weekdays = WASTE_ALLOWED_WEEKDAYS.get(row_dict["waste_type"])
+        if allowed_weekdays and parsed_new.weekday() not in allowed_weekdays:
+            connection.close()
+            return None, "Choose a collection day scheduled for this waste stream."
 
-    final_time = (scheduled_time or "").strip() or (row_dict.get("scheduled_time") or "").strip() or get_default_scheduled_time(row_dict["waste_type"])
-    clean_reason = (reason or "").strip() or "Rescheduled by administrator."
+    final_time = clean_time or (row_dict.get("scheduled_time") or "").strip() or get_default_scheduled_time(row_dict["waste_type"])
+    clean_reason = clean_reason or "Rescheduled by administrator."
+
+    # A manual reschedule must not revoke an existing approval. Keep approved
+    # requests in the Approved workflow so they remain visible in the admin and
+    # resident approved counts and are still eligible for automatic completion.
+    # Requests that were never approved (including auto-postponed requests) keep
+    # their existing status until the administrator explicitly approves them.
+    resulting_status = "Approved" if row_dict["status"] == "Approved" else row_dict["status"]
 
     cursor.execute("""
         UPDATE collection_requests
-        SET status = 'Postponed',
+        SET status = ?,
             previous_date = ?,
             collection_date = ?,
             scheduled_time = ?,
             postponed_reason = ?,
             updated_at = CURRENT_TIMESTAMP
         WHERE id = ? AND status IN ('Pending', 'Approved', 'Postponed')
-    """, (old_date, clean_date, final_time, clean_reason, request_id))
+    """, (resulting_status, old_date, clean_date, final_time, clean_reason, request_id))
 
     updated = cursor.rowcount
     connection.commit()
@@ -1034,7 +1402,7 @@ def postpone_collection_request(request_id, new_date=None, scheduled_time=None, 
 
     return {
         "id": request_id,
-        "status": "Postponed",
+        "status": resulting_status,
         "previous_date": old_date,
         "collection_date": clean_date,
         "scheduled_time": final_time,
@@ -1134,7 +1502,6 @@ def get_admin_analytics(area_scope: str | None = None):
         "haz_pct": haz_pct,
         "total_residents": total_residents,
         "offline_synced_count": offline_synced_count,
-        "estimated_landfill_diverted_kg": round(actual_total_requests * 4.2, 1)
     }
 
 
@@ -1146,6 +1513,7 @@ COLLECTOR_AREA_ALIASES = (
     "mosalehalli",
     "mh halli",
     "mhalli",
+    "573212",
 )
 
 
@@ -1158,12 +1526,53 @@ def is_in_collector_area(address: str | None, location_label: str | None = None)
     return any(alias.replace(" ", "") in compact for alias in COLLECTOR_AREA_ALIASES)
 
 
+def verify_address_in_mh_halli(address: str) -> tuple[bool, str]:
+    """
+    Verifies via OpenStreetMap Nominatim that an address genuinely resolves inside
+    Mosale Hosahalli (MH Halli, PIN 573212, Hassan). Falls back to area-text check if offline.
+    """
+    import json as _json
+    import urllib.parse as _parse
+    import urllib.request as _req
+
+    clean = str(address or "").strip()
+    if not is_in_collector_area(clean):
+        return False, "Registration is restricted to Mosale Hosahalli (MH Halli, 573212)."
+
+    query_text = clean if "573212" in clean or "hassan" in clean.lower() else f"{clean}, Mosale Hosahalli, Hassan, Karnataka 573212"
+    url = f"https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=3&q={_parse.quote(query_text)}"
+    req = _req.Request(url, headers={"User-Agent": "WasteHelperCivicApp/1.0", "Accept": "application/json"})
+    try:
+        with _req.urlopen(req, timeout=4) as resp:
+            results = _json.loads(resp.read().decode("utf-8"))
+    except Exception:
+        # Network unavailable or geocoder timeout: allow only if strict local area keywords match
+        return True, ""
+
+    if not results:
+        return False, "Could not confirm this address exists in Mosale Hosahalli (MH Halli, 573212). Please enter a real street, landmark, or village name in MH Halli."
+
+    for hit in results:
+        try:
+            lat = float(hit.get("lat", 0))
+            lon = float(hit.get("lon", 0))
+        except (TypeError, ValueError):
+            continue
+        disp = str(hit.get("display_name", "")).lower()
+        postcode = str((hit.get("address") or {}).get("postcode", "")).strip()
+        in_bbox = (12.84 <= lat <= 12.98) and (76.04 <= lon <= 76.20)
+        if in_bbox or postcode == "573212" or "mosale" in disp:
+            return True, ""
+
+    return False, "This address resolved outside Mosale Hosahalli (MH Halli, 573212). Please enter an address located in MH Halli."
+
+
 def collector_area_sql_clause(alias_prefix: str = ""):
     """SQLite predicate for filtering collection requests to the configured collector area."""
     addr = f"{alias_prefix}address" if alias_prefix else "address"
     label = f"{alias_prefix}location_label" if alias_prefix else "location_label"
-    clause = f"(LOWER(COALESCE({addr}, '')) LIKE ? OR LOWER(COALESCE({addr}, '')) LIKE ? OR LOWER(COALESCE({addr}, '')) LIKE ? OR LOWER(COALESCE({label}, '')) LIKE ? OR LOWER(COALESCE({label}, '')) LIKE ? OR LOWER(COALESCE({label}, '')) LIKE ?)"
-    return clause, ("%mosalehosahalli%", "%mosale hosahalli%", "%mhalli%", "%mosalehosahalli%", "%mosale hosahalli%", "%mh halli%")
+    clause = f"(LOWER(COALESCE({addr}, '')) LIKE ? OR LOWER(COALESCE({addr}, '')) LIKE ? OR LOWER(COALESCE({addr}, '')) LIKE ? OR LOWER(COALESCE({addr}, '')) LIKE ? OR LOWER(COALESCE({label}, '')) LIKE ? OR LOWER(COALESCE({label}, '')) LIKE ? OR LOWER(COALESCE({label}, '')) LIKE ? OR LOWER(COALESCE({label}, '')) LIKE ?)"
+    return clause, ("%mosalehosahalli%", "%mosale hosahalli%", "%mhalli%", "%573212%", "%mosalehosahalli%", "%mosale hosahalli%", "%mh halli%", "%573212%")
 
 
 def get_user_by_name(name):

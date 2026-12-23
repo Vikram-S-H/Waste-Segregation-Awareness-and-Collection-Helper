@@ -3,9 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Dedicated Administrator Portal | Waste Helper</title>
+    <title data-i18n="admin_login_page_title">Dedicated Administrator Portal | Waste Helper</title>
     
     <link rel="stylesheet" href="/static/css/modern-theme.css">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/waste-recycling.svg') }}">
     <style>
         body {
             background: linear-gradient(135deg, #022c22, #064e3b, #0f172a);
@@ -44,6 +45,14 @@
             font-size: 24px;
             font-weight: 700;
             margin-bottom: 6px;
+        }
+
+        .admin-login-brand {
+            display: block;
+            width: 52px;
+            height: 52px;
+            margin: 0 auto 14px;
+            border-radius: 14px;
         }
 
         .admin-subtitle {
@@ -114,45 +123,55 @@
             color: #64748b;
             line-height: 1.5;
         }
-    </style>
-</head>
-<body>
 
-    <div class="admin-card">
+    </style>
+    <link rel="stylesheet" href="/static/css/admin.css">
+</head>
+<body class="admin-login-page">
+
+    <main class="admin-login-layout">
+      <section class="admin-login-aside" aria-label="Waste management administration">
+        <img class="admin-login-brand" src="{{ url_for('static', filename='icons/waste-recycling.svg') }}" alt="">
+        <p class="admin-login-eyebrow">Waste Helper · Operations</p>
+        <h1>Collection services, managed with care.</h1>
+        <p>Review resident requests, coordinate collection windows, and keep service records up to date.</p>
+        <div class="admin-login-aside-rule"></div>
+        <span class="admin-login-secure"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.7-2.8 8-7 10-4.2-2-7-5.3-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg>Authorized administrator access</span>
+      </section>
+      <section class="admin-card" aria-labelledby="admin-login-title">
         <div style="text-align: center;">
-            <span class="admin-badge">🔐 Single Admin Authority</span>
-            <h2 class="admin-title">Administrator Portal</h2>
-            <p class="admin-subtitle">
-                Restricted municipal control center. Separate authentication zone.
-            </p>
+            <span class="admin-badge">Administrator sign in</span>
+            <h2 class="admin-title" id="admin-login-title">Welcome back</h2>
+            <p class="admin-subtitle">Sign in to manage collection operations.</p>
         </div>
 
         {% if error %}
             <div class="error-box">
-                ⚠️ {{ error }}
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5m0 4h.01"/></svg>{{ error }}
             </div>
         {% endif %}
 
-        <form action="/portal-admin/login" method="POST">
+        <form action="/admin/login" method="POST">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <div class="form-group">
-                <label for="username">Admin Username</label>
-                <input type="text" id="username" name="username" class="form-control" required autocomplete="username" placeholder="admin">
+                <label for="username" data-i18n="admin_username">Admin Username</label>
+                <div class="admin-input-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg><input type="text" id="username" name="username" class="form-control" required autocomplete="username" placeholder="Administrator username"></div>
             </div>
 
             <div class="form-group">
-                <label for="password">Admin Password</label>
-                <input type="password" id="password" name="password" class="form-control" required autocomplete="current-password" placeholder="••••••••">
+                <label for="password" data-i18n="admin_login_password">Admin Password</label>
+                <div class="admin-input-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg><input type="password" id="password" name="password" class="form-control" required autocomplete="current-password" placeholder="Enter your password"></div>
             </div>
 
-            <button type="submit" class="btn-admin">
+            <button type="submit" class="btn-admin" data-i18n="admin_authenticate">
                 Authenticate Administrator
             </button>
         </form>
 
         <div class="notice-box">
-            <strong>🔒 Security Notice:</strong> This separate endpoint is strictly monitored. Only the single verified system administrator is permitted. All authentication sessions and access attempts are cryptographically verified and logged into the security audit ledger.
+            <strong><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.7-2.8 8-7 10-4.2-2-7-5.3-7-10V6l7-3Z"/><path d="m9 12 2 2 4-4"/></svg> Security notice</strong> <span>This protected area is for authorized administrators. Access attempts are recorded in the security audit log.</span>
         </div>
-    </div>
-
+      </section>
+    </main>
 </body>
 </html>

@@ -4,11 +4,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Waste Segregation & Collection Helper</title>
+    <title data-i18n="app_title">Waste Segregation & Collection Helper</title>
 
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#15803d">
     <link rel="stylesheet" href="/static/css/modern-theme.css">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/waste-recycling.svg') }}">
 </head>
 
 <body>
@@ -16,7 +17,7 @@
     <!-- Header with Branding, Language Selector, and Offline Status Pill -->
     <header class="app-header">
         <a href="/" class="brand-wrapper">
-            <span class="brand-icon">♻️</span>
+            <img class="brand-mark" src="{{ url_for('static', filename='icons/waste-recycling.svg') }}" alt="">
             <div>
                 <div class="brand-title" data-i18n="app_title">Waste Segregation & Collection Helper</div>
                 <div class="brand-subtitle" data-i18n="app_subtitle">Building a cleaner, greener community together
@@ -25,76 +26,212 @@
         </a>
 
         <div class="header-controls">
-            <!-- Language Switcher -->
-            <div class="lang-switcher">
-                <button class="lang-btn active" data-lang="en" onclick="setLanguage('en')">EN</button>
-                <button class="lang-btn" data-lang="hi" onclick="setLanguage('hi')">हिंदी</button>
-                <button class="lang-btn" data-lang="kn" onclick="setLanguage('kn')">ಕನ್ನಡ</button>
-            </div>
-
             <!-- Network Status Pill (Managed by offline-sync.js) -->
             <div id="network-status-container"></div>
         </div>
     </header>
 
     <!-- Main Navigation Bar -->
-    <nav class="main-nav">
-        <a href="/" class="active" data-i18n="nav_home">Home</a>
-        <a href="/awareness" data-i18n="nav_awareness">Awareness</a>
-        <a href="/classification" data-i18n="nav_classification">Classification</a>
-        <a href="/schedules" data-i18n="nav_schedules">Schedules</a>
-        <a href="/request" class="request-cta" data-i18n="nav_request">♻ Request Collection</a>
-
-        {% if is_user_logged_in %}
-        <a href="/user-dashboard" data-i18n="nav_dashboard">My Dashboard</a>
-        <a href="/user-logout" data-i18n="nav_logout">Logout</a>
-        {% else %}
-        <a href="/user-login" data-i18n="nav_login">Login</a>
-        <a href="/register" data-i18n="nav_register">Register</a>
-        {% endif %}
-    </nav>
+    {% from "_public_nav.html" import public_nav %}
+{{ public_nav() }}
 
     <!-- Main Content -->
     <main class="page-container">
-        <!-- Hero Section -->
-        <section class="hero-box">
-            <div class="eco-pill-badge">🌿 Eco-Tech Civic Platform • Offline-Ready</div>
-            <h1 data-i18n="hero_title">Smart Community Waste Management</h1>
-            <p data-i18n="hero_desc">
-                Learn proper waste segregation, find responsible collection timings, and submit pickup requests
-                seamlessly—even when offline!
-            </p>
+        <!-- Editorial Hero Section -->
+        <section class="editorial-hero">
+            <div>
+                <div class="eco-pill-badge" style="background:rgba(163,230,53,0.16);color:#bef264;border-color:rgba(163,230,53,0.35);">
+                    🌿 Municipal Circular Economy • Mosale Hosahalli (573212)
+                </div>
+                <h1 data-i18n="hero_title">Smart Community Waste Management</h1>
+                <p data-i18n="hero_desc">
+                    Source-segregate household waste with confidence, verify exact pickup windows, and schedule
+                    GPS-accurate doorstep collection—even when offline.
+                </p>
 
-            <div class="hero-actions">
-                <a href="/request" class="btn-primary" data-i18n="submit_request_now">Submit Request Now</a>
-                <a href="/classification" class="btn-secondary" data-i18n="card_class_title">Classify Waste Items</a>
+                <div class="hero-actions" style="justify-content:flex-start;">
+                    <a href="/request" class="btn-primary" style="background:var(--lime-accent);color:var(--botanical-900);" data-i18n="submit_request_now">Submit Request Now</a>
+                    <a href="/classification" class="btn-secondary" style="background:transparent;color:#ffffff;border-color:rgba(255,255,255,0.35);" data-i18n="card_class_title">Classify Waste Items</a>
+                    {% if not is_user_logged_in %}
+                    <a href="/register" class="btn-secondary" style="background:rgba(255,255,255,0.08);color:#d1fae5;border-color:rgba(255,255,255,0.2);">Create Account</a>
+                    {% endif %}
+                </div>
+            </div>
+
+        </section>
+
+        <!-- Interactive 5-Stream Waste Segregation Explorer -->
+        <div class="section-heading">
+            <div>
+                <h2>Interactive Waste Segregation Guide</h2>
+                <p>Select a waste stream to inspect bin rules, accepted materials, and municipal pickup windows.</p>
+            </div>
+            <a href="/classification" style="color:var(--primary);font-weight:600;font-size:14px;text-decoration:none;">Full Waste Item Classifier →</a>
+        </div>
+        <section class="explorer-shell" aria-label="Interactive Waste Category Showcase">
+            <div class="explorer-tabs" role="tablist">
+                <button type="button" class="explorer-tab active" data-stream="wet">🌱 Wet Waste</button>
+                <button type="button" class="explorer-tab" data-stream="dry">♻️ Dry Recyclable</button>
+                <button type="button" class="explorer-tab" data-stream="hazardous">⚠️ Hazardous</button>
+                <button type="button" class="explorer-tab" data-stream="ewaste">💻 E-Waste</button>
+                <button type="button" class="explorer-tab" data-stream="sanitary">🧷 Sanitary &amp; Reject</button>
+            </div>
+            <div class="explorer-detail" id="stream-explorer-detail">
+                <div class="explorer-copy">
+                    <span id="exp-badge" class="cat-pill" style="background:#dcfce7;color:#166534;">Green Bin • Biodegradable</span>
+                    <h3 id="exp-title" style="font-size:20px;color:var(--botanical-900);margin-bottom:8px;">Wet &amp; Organic Kitchen Waste</h3>
+                    <p id="exp-desc" style="font-size:14px;color:var(--text-muted);margin-bottom:12px;">
+                        Vegetable &amp; fruit peels, cooked leftovers, tea leaves, coffee grounds, eggshells, and garden trimmings. Keep free of plastic bags so it can be composted cleanly.
+                    </p>
+                    <div id="exp-tip" style="font-size:13px;color:var(--primary);font-weight:600;">
+                        ✓ Preparation: Drain excess liquid and place directly in the green bin.
+                    </div>
+                    <div class="explorer-collection">
+                        <div style="font-size:11.5px;text-transform:uppercase;color:var(--text-muted);font-weight:700;">Collection Schedule</div>
+                        <div id="exp-window" style="font-size:15px;font-weight:700;color:var(--botanical-900);margin:6px 0 12px;">Mon, Wed, Fri • 7:00 AM – 9:00 AM</div>
+                        <a id="exp-cta" href="{{ url_for('collection_request') }}?waste_type=Wet+Waste" class="btn-primary" style="width:100%;">Book Wet Waste Pickup</a>
+                    </div>
+                </div>
+                <div class="explorer-image-wrap">
+                    <img id="exp-image" class="explorer-image" src="{{ url_for('static', filename='images/wet-organic.jpg') }}" alt="Food scraps and garden matter being composted" fetchpriority="high">
+                </div>
             </div>
         </section>
 
-        <!-- Quick Weekly Streams Summary -->
-        <section class="eco-stream-strip" aria-label="Weekly Waste Streams">
-            <div class="eco-stream-item">
-                <span style="font-size:24px;">🌱</span>
-                <div>
-                    <strong>Wet Waste (Green Bin)</strong>
-                    <span>Mon, Wed, Fri • 7:00–9:00 AM</span>
-                </div>
+        <!-- How Collection Requests Work -->
+        <div class="section-heading">
+            <div>
+                <h2>How Collection Requests Work</h2>
+                <p>End-to-end verified doorstep pickup designed for reliability and zero landfill contamination.</p>
             </div>
-            <div class="eco-stream-item">
-                <span style="font-size:24px;">♻️</span>
-                <div>
-                    <strong>Dry Waste (Blue Bin)</strong>
-                    <span>Tue &amp; Sat • 9:00–11:00 AM</span>
-                </div>
+            <a href="/schedules" style="color:var(--primary);font-weight:600;font-size:14px;text-decoration:none;">View Full Schedules →</a>
+        </div>
+        <section class="how-it-works-grid">
+            <div class="step-card">
+                <div class="step-num">1</div>
+                <h4 style="margin-bottom:6px;">Register Resident Account</h4>
+                <p style="font-size:13.5px;color:var(--text-muted);">Create a secure account with a unique username and verified Mosale Hosahalli (573212) address.</p>
             </div>
-            <div class="eco-stream-item">
-                <span style="font-size:24px;">⚠️</span>
-                <div>
-                    <strong>Hazardous &amp; E-Waste</strong>
-                    <span>Thursday • 10:00 AM–12:00 PM</span>
+            <div class="step-card">
+                <div class="step-num">2</div>
+                <h4 style="margin-bottom:6px;">Pin Home &amp; House Number</h4>
+                <p style="font-size:13.5px;color:var(--text-muted);">Use high-accuracy GPS or address search, add your exact house/door number, and confirm location.</p>
+            </div>
+            <div class="step-card">
+                <div class="step-num">3</div>
+                <h4 style="margin-bottom:6px;">Track Status &amp; Eco-Impact</h4>
+                <p style="font-size:13.5px;color:var(--text-muted);">Follow real-time approval updates, receive alerts, and monitor waste diverted from landfill.</p>
+            </div>
+        </section>
+
+        <!-- Awareness & Sustainability Banner -->
+        <section class="impact-banner" aria-label="Community Sustainability">
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;">
+                <div style="max-width:620px;">
+                    <h2 style="font-size:21px;margin-bottom:6px;">Cleaner Neighborhoods Start at Source</h2>
+                    <p style="font-size:14px;color:#d1fae5;">
+                        Segregating wet, dry, and hazardous waste at home prevents toxic leachate, recovers recyclable
+                        materials, and keeps collection crews safe. Explore our awareness guides or ask EcoBot anytime.
+                    </p>
+                </div>
+                <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                    <a href="/awareness" class="btn-primary" style="background:var(--lime-accent);color:var(--botanical-900);">Read Awareness Guide</a>
+                    {% if not is_user_logged_in %}
+                    <a href="/user-login" class="btn-secondary" style="background:transparent;color:#ffffff;border-color:rgba(255,255,255,0.35);">Resident Login</a>
+                    {% endif %}
                 </div>
             </div>
         </section>
+
+        <script>
+            (function () {
+                const streams = {
+                    wet: {
+                        badge: 'Green Bin • Biodegradable',
+                        badgeBg: '#dcfce7', badgeColor: '#166534',
+                        title: 'Wet & Organic Kitchen Waste',
+                        desc: 'Vegetable & fruit peels, cooked leftovers, tea leaves, coffee grounds, eggshells, and garden trimmings. Keep free of plastic bags so it can be composted cleanly.',
+                        tip: '✓ Preparation: Drain excess liquid and place directly in the green bin.',
+                        image: "{{ url_for('static', filename='images/wet-organic.jpg') }}",
+                        alt: 'Food scraps and garden matter being composted',
+                        window: 'Mon, Wed, Fri • 7:00 AM – 9:00 AM',
+                        ctaText: 'Book Wet Waste Pickup',
+                        ctaHref: "{{ url_for('collection_request') }}?waste_type=Wet+Waste"
+                    },
+                    dry: {
+                        badge: 'Blue Bin • Recyclable',
+                        badgeBg: '#dbeafe', badgeColor: '#1e40af',
+                        title: 'Clean Dry Recyclables',
+                        desc: 'Newspapers, flattened cardboard boxes, rinsed plastic bottles, milk packets, metal cans, clean glass jars, and dry textiles.',
+                        tip: '✓ Preparation: Rinse food residue and dry completely before binning.',
+                        image: "{{ url_for('static', filename='images/dry-recyclables.jpg') }}",
+                        alt: 'Clean plastic bottles sorted for recycling',
+                        window: 'Tue & Sat • 9:00 AM – 11:00 AM',
+                        ctaText: 'Book Dry Waste Pickup',
+                        ctaHref: "{{ url_for('collection_request') }}?waste_type=Dry+Waste"
+                    },
+                    hazardous: {
+                        badge: 'Separate • Authorized Handling',
+                        badgeBg: '#fee2e2', badgeColor: '#991b1b',
+                        title: 'Household Hazardous Waste',
+                        desc: 'Batteries, CFL/tube lights, paint cans, solvents, pesticides, and expired medicines. Never mix into wet or dry bins.',
+                        tip: '✓ Preparation: Tape battery terminals and keep chemicals sealed in original containers.',
+                        image: "{{ url_for('static', filename='images/hazardous-batteries.jpg') }}",
+                        alt: 'Used batteries kept for specialist recycling',
+                        window: 'Thursday • 10:00 AM – 12:00 PM',
+                        ctaText: 'Book Hazardous Pickup',
+                        ctaHref: "{{ url_for('collection_request') }}?waste_type=Hazardous+Waste"
+                    },
+                    ewaste: {
+                        badge: 'E-Waste • Thursday Collection',
+                        badgeBg: '#ede9fe', badgeColor: '#5b21b6',
+                        title: 'Electronics & Electrical Devices',
+                        desc: 'Old phones, laptops, chargers, cables, routers, and small appliances containing recoverable metals and sensitive components.',
+                        tip: '✓ Preparation: Back up and wipe personal data; keep devices intact.',
+                        image: "{{ url_for('static', filename='images/e-waste.jpg') }}",
+                        alt: 'Electronic components separated for responsible recycling',
+                        window: 'Thursday • 10:00 AM – 12:00 PM',
+                        ctaText: 'Book E-Waste Pickup',
+                        ctaHref: "{{ url_for('collection_request') }}?waste_type=Hazardous+Waste"
+                    },
+                    sanitary: {
+                        badge: 'Wrapped Reject • Special Care',
+                        badgeBg: '#f1f5f9', badgeColor: '#334155',
+                        title: 'Sanitary & Non-Recyclable Rejects',
+                        desc: 'Diapers, sanitary pads, used masks, bandages, broken glass, and ceramics. Cannot be composted or mechanically recycled.',
+                        tip: '✓ Preparation: Wrap securely in newspaper marked with a red "X"; box sharp glass.',
+                        image: "{{ url_for('static', filename='images/other-rejects.jpg') }}",
+                        alt: 'A broken glass bottle, illustrating safely wrapped reject waste',
+                        window: 'Follow local municipal reject guidelines',
+                        ctaText: 'Ask EcoBot for Guidance',
+                        ctaHref: "{{ url_for('classification') }}"
+                    }
+                };
+                const tabs = document.querySelectorAll('.explorer-tab');
+                tabs.forEach((btn) => {
+                    btn.addEventListener('click', () => {
+                        const s = streams[btn.dataset.stream];
+                        if (!s) return;
+                        tabs.forEach((t) => t.classList.remove('active'));
+                        btn.classList.add('active');
+                        const b = document.getElementById('exp-badge');
+                        b.textContent = s.badge;
+                        b.style.background = s.badgeBg;
+                        b.style.color = s.badgeColor;
+                        document.getElementById('exp-title').textContent = s.title;
+                        document.getElementById('exp-desc').textContent = s.desc;
+                        document.getElementById('exp-tip').textContent = s.tip;
+                        document.getElementById('exp-window').textContent = s.window;
+                        const image = document.getElementById('exp-image');
+                        image.src = s.image;
+                        image.alt = s.alt;
+                        const cta = document.getElementById('exp-cta');
+                        cta.textContent = s.ctaText;
+                        cta.href = s.ctaHref;
+                    });
+                });
+            })();
+        </script>
 
         <!-- Feature Cards -->
         <section class="cards-grid">
@@ -133,7 +270,7 @@
             current_year }}</p>
     </footer>
 
-    <!-- Core Scripts: i18n, Offline Sync & AI Assistant -->
+    <!-- Core Scripts: translations, offline sync and Waste Assistant -->
     <script src="/static/js/i18n.js"></script>
     <script src="/static/js/offline-sync.js"></script>
     <script src="/static/js/notifications.js"></script>

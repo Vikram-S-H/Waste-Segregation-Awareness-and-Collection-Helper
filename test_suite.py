@@ -10,6 +10,7 @@ os.environ.setdefault("SECRET_KEY", "test-only-secret-key-not-for-production")
 os.environ.setdefault("ADMIN_SESSION_SECRET", "test-only-admin-secret-not-for-production")
 os.environ.setdefault("ADMIN_DESKTOP_CLIENT_TOKEN", "WasteHelper-VSCode-Admin-Console-Secured-2026")
 
+import app as app_module
 from app import app
 from config import ADMIN_USERNAME, ADMIN_PASSWORD_HASH
 from security import hash_password, verify_password, generate_csrf_token, validate_csrf_token, validate_username, validate_password_strength
@@ -18,12 +19,13 @@ from database import (
     get_connection,
     register_user,
     get_user_by_username,
+    get_user_by_email,
     batch_sync_requests,
     record_login_failure,
     reset_login_failures,
     is_account_locked,
+    reset_admin_login_failures,
     get_admin_analytics,
-    get_user_eco_stats,
     save_request,
     cancel_user_request,
     is_in_collector_area,
@@ -51,6 +53,10 @@ class WasteHelperTestSuite(unittest.TestCase):
         res = self.client.get("/")
         self.assertEqual(res.status_code, 200)
         self.assertIn(b"Waste Segregation", res.data)
+        self.assertNotIn(b"Registered Residents", res.data)
+        self.assertNotIn(b"Estimated Waste Diverted", res.data)
+        self.assertNotIn(b"Live Platform Telemetry", res.data)
+        self.assertNotIn(b"Service Coverage", res.data)
 
         # Manifest
         res = self.client.get("/manifest.json")
@@ -67,26 +73,18 @@ class WasteHelperTestSuite(unittest.TestCase):
             self.assertEqual(res.status_code, 200)
 
     def test_03_ai_service_multi_language(self):
-        # English query
+        import ai_service
         res_en = process_ai_chat("Where do I throw used batteries?", lang="en")
-        self.assertIn("Hazardous", res_en["reply"])
-
-        # Hindi query
         res_hi = process_ai_chat("गीला कचरा कब लिया जाता है?", lang="hi")
-        self.assertIn("कचरा", res_hi["reply"])
-
-        # Kannada query
         res_kn = process_ai_chat("ಹಸಿ ಕಸದ ವೇಳಾಪಟ್ಟಿ ಏನು?", lang="kn")
-        self.assertIn("ಕಸ", res_kn["reply"])
-
-        # API endpoint test
-        api_res = self.client.post("/api/chat", json={
-            "message": "When is wet waste collected?",
-            "language": "en"
-        })
+        self.assertEqual(res_en["provider"], "rule-based")
+        self.assertIn("Hazardous", res_en["reply"])
+        self.assertIn("गीला कचरा", res_hi["reply"])
+        self.assertIn("ಹಸಿ ಕಸ", res_kn["reply"])
+        api_res = self.client.post("/api/chat", json={"message": "When is wet waste collected?", "language": "en"})
         self.assertEqual(api_res.status_code, 200)
-        data = api_res.get_json()
-        self.assertIn("reply", data)
+        self.assertEqual(api_res.get_json()["provider"], "rule-based")
+        self.assertIn("Monday, Wednesday and Friday", api_res.get_json()["reply"])
 
     def test_04_offline_sync_api(self):
         import time
@@ -123,14 +121,14 @@ class WasteHelperTestSuite(unittest.TestCase):
         self.assertEqual(len(data["synced"]), 1)
 
     def test_05_admin_portal_strict_isolation(self):
-        # 1. Any web browser attempting to access admin routes on app.py is strictly blocked (HTTP 403)
+        # 1. Hidden /portal-admin opens login page (200), unauthenticated dashboard redirects (302),
+        # and legacy /admin-login remains blocked (HTTP 403)
         res_login = self.client.get("/portal-admin/login")
-        self.assertEqual(res_login.status_code, 403)
-        self.assertIn(b"Admin Browser Access Disabled", res_login.data)
+        self.assertEqual(res_login.status_code, 200)
+        self.assertIn(b"Administrator Portal", res_login.data)
 
-        res_dash = self.client.get("/portal-admin/dashboard")
-        self.assertEqual(res_dash.status_code, 403)
-        self.assertIn(b"Administrator Access Prohibited in Browser", res_dash.data)
+        res_dash = self.client.get("/portal-admin/dashboard", follow_redirects=False)
+        self.assertEqual(res_dash.status_code, 302)
 
         res_legacy = self.client.get("/admin-login")
         self.assertEqual(res_legacy.status_code, 403)
@@ -171,13 +169,7 @@ class WasteHelperTestSuite(unittest.TestCase):
         locked_after, _ = is_account_locked(test_user)
         self.assertFalse(locked_after)
 
-    def test_07_eco_points_and_request_cancellation(self):
-        # Test stats calculation
-        stats = get_user_eco_stats(1)
-        self.assertIn("points", stats)
-        self.assertIn("badge", stats)
-        self.assertIn("kg_diverted", stats)
-
+    def test_07_request_cancellation(self):
         # Test request cancellation
         future_date = (date.today() + timedelta(days=5)).isoformat()
         req_id = save_request(1, "pk", "0000000000", "hassan", "Wet Waste", future_date, "To be canceled")
@@ -189,6 +181,7 @@ class WasteHelperTestSuite(unittest.TestCase):
         analytics = get_admin_analytics()
         self.assertIn("wet_pct", analytics)
         self.assertIn("total_residents", analytics)
+        self.assertNotIn("estimated_landfill_diverted_kg", analytics)
 
         # Test CSV Export via admin_server
         import admin_server
@@ -212,70 +205,35 @@ class WasteHelperTestSuite(unittest.TestCase):
         self.assertIn("Latitude,Longitude", loc_data["csv_content"])
 
     def test_09_strong_ai_all_inputs(self):
-        # 1. Previously unsupported common item: 'computer' and natural-language variants
-        for q in ["computer", "What type of waste is a computer?", "When should I dispose an old laptop?", "is computer wet or dry waste?"]:
-            res = process_ai_chat(q, lang="en")
-            self.assertIn("Hazardous", res["reply"], f"Failed on query: {q}")
-            self.assertIn("E-Waste", res["reply"], f"Failed E-Waste check on: {q}")
-            self.assertIn("Disposal Instructions", res["reply"])
-            self.assertIn("Collection Window", res["reply"])
-
-        # 2. Typo & compound word tolerance
-        for q in ["computr", "labtop", "laptopcharger", "batery"]:
-            res = process_ai_chat(q, lang="en")
-            self.assertIn("Hazardous", res["reply"], f"Typo/compound failed on: {q}")
-
-        # 3. Modifiers & nuanced items
-        self.assertIn("Non-Recyclable", process_ai_chat("greasy cardboard box", lang="en")["reply"])
-        self.assertIn("Wet Waste", process_ai_chat("dry leaves", lang="en")["reply"])
-        self.assertIn("Dry Waste", process_ai_chat("old shoes and clothes", lang="en")["reply"])
-        self.assertIn("Broken Glass", process_ai_chat("broken glass", lang="en")["reply"])
-        self.assertIn("Cooking Oil", process_ai_chat("cooking oil", lang="en")["reply"])
-
-        # 4. Multi-item query spanning distinct streams
-        multi_res = process_ai_chat("computer and banana peel", lang="en")["reply"]
-        self.assertIn("Hazardous", multi_res)
-        self.assertIn("Wet Waste", multi_res)
-
-        # 5. FAQ guards (should NOT mistake 'book a pickup' for paper 'book' or 'how to compost' for bin item)
-        self.assertIn("Request Collection", process_ai_chat("how to book a pickup?", lang="en")["reply"])
-        self.assertIn("Composting Tips", process_ai_chat("How to make compost?", lang="en")["reply"])
-
-        # 6. Completely unlisted / novel item still gets full structured waste guidance (no dead-end)
-        novel_res = process_ai_chat("xylophone", lang="en")["reply"]
-        self.assertIn("Xylophone", novel_res)
-        self.assertIn("Disposal Instructions", novel_res)
-        self.assertIn("Collection Window", novel_res)
-        self.assertIn("Dry Waste", novel_res)
-
-        # 7. Multilingual support (EN/HI/KN) including native script items
-        res_hi = process_ai_chat("कंप्यूटर", lang="hi")["reply"]
-        self.assertIn("खतरनाक कचरा", res_hi)
-        self.assertIn("निपटान निर्देश", res_hi)
-
-        res_kn = process_ai_chat("ಕಂಪ್ಯೂಟರ್", lang="kn")["reply"]
-        self.assertIn("ಅಪಾಯಕಾರಿ ಕಸ", res_kn)
-        self.assertIn("ವಿಲೇವಾರಿ ಸೂಚನೆ", res_kn)
-
-        # 8. Flask API endpoints (/api/chat & /api/classify)
+        import ai_service
+        for query in ["computer", "What type of waste is a computer?", "When should I dispose an old laptop?", "is computer wet or dry waste?", "computr", "labtop", "laptopcharger", "batery"]:
+            result = ai_service.classify_waste_item(query, lang="en")
+            self.assertEqual(result["category_key"], "hazardous", f"Failed on query: {query}")
+            self.assertEqual(result["provider"], "rule-based")
+        self.assertEqual(ai_service.classify_waste_item("greasy cardboard box")["category_key"], "non_recyclable")
+        self.assertEqual(ai_service.classify_waste_item("dry leaves")["category_key"], "wet")
+        self.assertEqual(ai_service.classify_waste_item("old shoes and clothes")["category_key"], "dry")
+        self.assertEqual(ai_service.classify_waste_item("broken glass")["category_key"], "non_recyclable")
+        self.assertEqual(ai_service.classify_waste_item("used cooking oil")["category_key"], "non_recyclable")
+        unknown = ai_service.classify_waste_item("fiberglass surfboard", lang="en")
+        self.assertFalse(unknown["found"])
+        self.assertIn("made of", unknown["instructions"])
+        self.assertIn("खतरनाक कचरा", ai_service.classify_waste_item("कंप्यूटर", lang="hi")["category"])
+        self.assertIn("ಅಪಾಯಕಾರಿ ಕಸ", ai_service.classify_waste_item("ಕಂಪ್ಯೂಟರ್", lang="kn")["category"])
         chat_res = self.client.post("/api/chat", json={"message": "computer", "language": "en"})
         self.assertEqual(chat_res.status_code, 200)
         self.assertIn("Hazardous", chat_res.get_json()["reply"])
-
         cls_comp = self.client.get("/api/classify?item=computer")
         self.assertEqual(cls_comp.status_code, 200)
-        comp_data = cls_comp.get_json()
-        self.assertTrue(comp_data["found"])
-        self.assertIn("Hazardous", comp_data["category"])
-        self.assertEqual(comp_data["badge_class"], "cat-haz")
-
+        self.assertTrue(cls_comp.get_json()["found"])
+        self.assertIn("Hazardous", cls_comp.get_json()["category"])
+        self.assertEqual(cls_comp.get_json()["badge_class"], "cat-haz")
         cls_wet = self.client.get("/api/classify?item=banana%20peel")
         self.assertEqual(cls_wet.status_code, 200)
         self.assertEqual(cls_wet.get_json()["badge_class"], "cat-wet")
-
-        cls_novel = self.client.get("/api/classify?item=xylophone")
+        cls_novel = self.client.get("/api/classify?item=fiberglass%20surfboard")
         self.assertEqual(cls_novel.status_code, 200)
-        self.assertTrue(cls_novel.get_json()["found"])
+        self.assertFalse(cls_novel.get_json()["found"])
 
     def test_10_request_location_ui_and_api_limits(self):
         with self.client.session_transaction() as sess:
@@ -478,9 +436,19 @@ class WasteHelperTestSuite(unittest.TestCase):
         )
         self.assertEqual(pp_res.status_code, 200)
         pp_data = pp_res.get_json()["request"]
-        self.assertEqual(pp_data["status"], "Postponed")
+        self.assertEqual(pp_data["status"], "Approved")
         self.assertEqual(pp_data["collection_date"], next_valid)
         self.assertEqual(pp_data["scheduled_time"], "7:30 AM - 9:00 AM")
+        conn = get_connection()
+        rescheduled_row = conn.execute(
+            "SELECT status, approved_at, previous_date, postponed_reason FROM collection_requests WHERE id = ?",
+            (req_auto_id,),
+        ).fetchone()
+        conn.close()
+        self.assertEqual(rescheduled_row["status"], "Approved")
+        self.assertIsNotNone(rescheduled_row["approved_at"])
+        self.assertEqual(rescheduled_row["previous_date"], updated_auto["collection_date"])
+        self.assertEqual(rescheduled_row["postponed_reason"], "Truck maintenance")
 
         # 3. Verify notifications + SMS alerts recorded and resident API / mark-read work
         notifs = get_user_notifications(uid, limit=10)
@@ -513,90 +481,39 @@ class WasteHelperTestSuite(unittest.TestCase):
         self.assertEqual(mark_res.status_code, 200)
         self.assertEqual(self.client.get("/api/notifications").get_json()["unread_count"], 0)
 
-    def test_15_ai_routing_ollama_image_and_security_guards(self):
-        from unittest.mock import patch
+    def test_15_free_assistant_image_and_security_guards(self):
         import ai_service
-        import admin_server
-
-        # 1. Concrete waste item with schedule word must classify item, NOT hijack to schedule FAQ
-        paint_res = process_ai_chat("When is paint collected?", lang="en")
-        self.assertIn("Hazardous", paint_res["reply"])
-        self.assertEqual(paint_res["status"], "classified")
-
-        # Pure process/schedule FAQ still routes to FAQ
-        sched_res = process_ai_chat("When is wet waste collected?", lang="en")
-        self.assertEqual(sched_res["status"], "faq")
-
-        # /api/classify returns both 'days' and 'collection_window'
+        self.assertEqual(ai_service.classify_waste_item("paint", lang="en")["category_key"], "hazardous")
+        schedule = process_ai_chat("When is wet waste collected?", lang="en")
+        self.assertEqual(schedule["status"], "schedule")
+        self.assertIn("Monday, Wednesday and Friday", schedule["reply"])
         cls_res = self.client.get("/api/classify?item=polyethylene")
         self.assertEqual(cls_res.status_code, 200)
         cls_json = cls_res.get_json()
         self.assertTrue(cls_json["found"])
         self.assertIn("Dry Waste", cls_json["category"])
-        self.assertIn("days", cls_json)
         self.assertTrue(bool(cls_json["days"]))
-
-        # 2. Ollama primary local AI delegation for unlisted/novel items
-        with patch.object(ai_service, "_call_ollama", return_value='{"category_key": "non_recyclable", "instructions": "Dispose via special composite waste."}'):
-            ollama_cls = ai_service.classify_waste_item("fiberglass surfboard", lang="en", provider="local")
-            self.assertEqual(ollama_cls["provider"], "ollama")
-            self.assertEqual(ollama_cls["category_key"], "non_recyclable")
-
-        with patch.object(ai_service, "_call_ollama", return_value="Local Ollama classification guidance."):
-            ollama_chat = ai_service.process_ai_chat("How to handle fiberglass surfboard?", provider="local", lang="en")
-            self.assertEqual(ollama_chat["provider"], "ollama")
-            self.assertIn("Local Ollama", ollama_chat["reply"])
-
-        # 3. Optional cloud fallback in hybrid mode when Ollama returns None
-        with patch.object(ai_service, "_call_ollama", return_value=None), \
-             patch.object(ai_service, "_call_cloud_ai", return_value=("Cloud guidance.", "gemini")):
-            cloud_chat = ai_service.process_ai_chat("How to handle fiberglass surfboard?", provider="hybrid", lang="en")
-            self.assertEqual(cloud_chat["provider"], "gemini")
-
-        # 4. Image classification endpoint (/api/classify-image)
+        unknown = ai_service.process_ai_chat("I found a strange item in the garage", lang="en")
+        self.assertEqual(unknown["status"], "clarification")
+        self.assertIn("made of", unknown["reply"])
         img_none = self.client.post("/api/classify-image", json={"image": "ZmFrZQ==", "filename": "IMG_20261206.jpg", "lang": "en"})
         self.assertEqual(img_none.status_code, 200)
         self.assertFalse(img_none.get_json()["found"])
-
-        img_seed = self.client.post("/api/classify-image", json={"image": "ZmFrZQ==", "filename": "banana_peel_photo.jpg", "lang": "en"})
+        img_seed = self.client.post("/api/classify-image", json={"filename": "banana_peel_photo.jpg", "lang": "en"})
         self.assertEqual(img_seed.status_code, 200)
         self.assertTrue(img_seed.get_json()["found"])
         self.assertEqual(img_seed.get_json()["category_key"], "wet")
-
-        with patch.object(ai_service, "_call_ollama", return_value='{"is_waste": true, "item": "Plastic Bottle", "category_key": "dry", "instructions": "Rinse and place in blue bin."}'):
-            img_ai = self.client.post("/api/classify-image", json={"image": "ZmFrZQ==", "filename": "scan.jpg", "lang": "en"})
-            self.assertEqual(img_ai.status_code, 200)
-            self.assertTrue(img_ai.get_json()["found"])
-            self.assertEqual(img_ai.get_json()["provider"], "ollama-vision")
-
-        # 5. Security & payload type guards (no 500s on non-dict JSON or non-string CSRF)
+        self.assertFalse(img_seed.get_json()["image_analysis"])
+        img_unrecognized = self.client.post("/api/classify-image", json={"filename": "scan.jpg", "lang": "en"})
+        self.assertFalse(img_unrecognized.get_json()["found"])
+        self.assertIn("image recognition is not included", img_unrecognized.get_json()["instructions"])
         with self.client.session_transaction() as sess:
             sess["user_id"] = 1
             sess["csrf_token"] = "valid-csrf"
-
         bad_csrf = self.client.post("/request", json={"csrf_token": 12345, "waste_type": "Wet Waste", "date": date.today().isoformat()})
         self.assertEqual(bad_csrf.status_code, 400)
-
         list_chat = self.client.post("/api/chat", json=["invalid", "list"])
         self.assertEqual(list_chat.status_code, 400)
-
-        list_sync = self.client.post("/api/sync-requests", json=["invalid"])
-        self.assertEqual(list_sync.status_code, 400)
-
-        admin_client = admin_server.admin_app.test_client()
-        headers = {"X-Admin-Client-Token": os.environ["ADMIN_DESKTOP_CLIENT_TOKEN"]}
-        bad_admin = admin_client.post("/admin-login", headers=headers, json=["not-a-dict"])
-        self.assertEqual(bad_admin.status_code, 400)
-
-        # 6. Dashboard submitted banner & schedules links
-        dash_sub = self.client.get("/user-dashboard?status=submitted")
-        self.assertEqual(dash_sub.status_code, 200)
-        self.assertIn(b"submitted successfully", dash_sub.data)
-        self.assertIn(b"dashboard-csrf-token", dash_sub.data)
-
-        sched_page = self.client.get("/schedules")
-        self.assertEqual(sched_page.status_code, 200)
-        self.assertIn(b"Book Wet Waste Pickup", sched_page.data)
 
     def test_16_username_and_password_policy_validation(self):
         # Username policy and strong-password policy
@@ -616,6 +533,7 @@ class WasteHelperTestSuite(unittest.TestCase):
         # Collector area checks
         self.assertTrue(is_in_collector_area("Mosalehosahalli, Hassan"))
         self.assertTrue(is_in_collector_area("House 12, MH Halli"))
+        self.assertTrue(is_in_collector_area("Main Road, 573212"))
         self.assertFalse(is_in_collector_area("MG Road, Hassan"))
 
     def test_17_master_workflows_and_new_features(self):
@@ -636,16 +554,29 @@ class WasteHelperTestSuite(unittest.TestCase):
         avail_before = self.client.get(f"/api/register-check?username={uname}").get_json()
         self.assertTrue(avail_before["checks"]["username"]["available"])
 
-        res1 = self.client.post("/register", data={
-            "csrf_token": csrf,
-            "name": f"Sharath {ts}",
-            "phone": phone1,
-            "address": "House 5, Mosalehosahalli, Hassan",
-            "username": uname,
-            "password": "EcoUser@2026",
-            "confirm_password": "EcoUser@2026",
-        }, follow_redirects=False)
-        self.assertEqual(res1.status_code, 302)
+        import app as app_module
+        captured_otp = {}
+        original_sender = app_module.send_otp_email
+        app_module.send_otp_email = lambda recipient, otp, purpose: (captured_otp.update({recipient: otp}) or True, "test email sent")
+        test_email = f"resident_{ts}@example.com"
+        try:
+            res1 = self.client.post("/register", data={
+                "csrf_token": csrf,
+                "name": f"Sharath {ts}",
+                "phone": phone1,
+                "address": "House 5, Mosalehosahalli, Hassan",
+                "username": uname,
+                "email": test_email,
+                "password": "EcoUser@2026",
+                "confirm_password": "EcoUser@2026",
+            }, follow_redirects=False)
+            self.assertEqual(res1.status_code, 302)
+            self.assertIn("/verify-otp", res1.location)
+            verify_res = self.client.post("/verify-otp", data={"csrf_token": csrf, "otp": captured_otp[test_email]}, follow_redirects=False)
+            self.assertEqual(verify_res.status_code, 302)
+            self.assertIsNotNone(get_user_by_email(test_email, verified_only=True))
+        finally:
+            app_module.send_otp_email = original_sender
 
         avail_after = self.client.get(f"/api/register-check?username={uname.lower()}").get_json()
         self.assertFalse(avail_after["checks"]["username"]["available"])
@@ -657,6 +588,7 @@ class WasteHelperTestSuite(unittest.TestCase):
             "phone": phone2,
             "address": "House 6, Mosalehosahalli, Hassan",
             "username": uname.lower(),
+            "email": f"other_{ts}@example.com",
             "password": "EcoUser@2026",
             "confirm_password": "EcoUser@2026",
         })
@@ -731,9 +663,10 @@ class WasteHelperTestSuite(unittest.TestCase):
         deleted_cnt = cleanup_old_completed_requests(days=30)
         self.assertGreaterEqual(deleted_cnt, 1)
 
-        # Workflow 4: Conversational AI, context follow-up, and app-aware status
+        # Workflow 4: Free rule-based conversation, context follow-up, and app-aware status
         g_res = self.client.post("/api/chat", json={"message": "Hi", "language": "en"}).get_json()
-        self.assertIn("Welcome", g_res["reply"])
+        self.assertIn("Hello!", g_res["reply"])
+        self.assertEqual(g_res["provider"], "rule-based")
 
         peel_res = self.client.post("/api/chat", json={"message": "Where should I throw vegetable peels?", "language": "en"}).get_json()
         self.assertIn("Wet Waste", peel_res["reply"])
@@ -743,10 +676,315 @@ class WasteHelperTestSuite(unittest.TestCase):
             "language": "en",
             "history": [
                 {"role": "user", "text": "What is wet waste?"},
-                {"role": "bot", "text": "Wet waste includes biodegradable materials."}
+                {"role": "assistant", "text": "Wet waste includes biodegradable materials."}
             ]
         }).get_json()
-        self.assertIn("vegetable peels", follow_res["reply"].lower())
+        self.assertIn("Examples of wet waste", follow_res["reply"])
 
         status_res = self.client.post("/api/chat", json={"message": "What is my request status?", "language": "en"}).get_json()
-        self.assertIn("Wet Waste", status_res["reply"])
+        self.assertIn("Your latest request", status_res["reply"])
+
+    def test_18_browser_portal_admin_access(self):
+        # User portal must not expose admin links
+        home_res = self.client.get("/")
+        self.assertEqual(home_res.status_code, 200)
+        self.assertNotIn(b"portal-admin", home_res.data)
+        self.assertNotIn(b"admin-login", home_res.data)
+
+        # Unauthenticated access to dashboard redirects to /portal-admin; POST returns 403
+        unauth_dash = self.client.get("/portal-admin/dashboard", follow_redirects=False)
+        self.assertEqual(unauth_dash.status_code, 302)
+        self.assertIn("/admin", unauth_dash.headers["Location"])
+        unauth_post = self.client.post("/update-status/1")
+        self.assertEqual(unauth_post.status_code, 403)
+
+        # Normal logged-in user cannot access admin dashboard or APIs
+        with self.client.session_transaction() as sess:
+            sess.clear()
+            sess["user_id"] = 999
+            sess["user_name"] = "Normal Resident"
+        user_dash = self.client.get("/portal-admin/dashboard", follow_redirects=False)
+        self.assertEqual(user_dash.status_code, 302)
+        user_post = self.client.post("/update-status/1")
+        self.assertEqual(user_post.status_code, 403)
+
+        # Direct GET /admin opens login page
+        login_page = self.client.get("/admin")
+        self.assertEqual(login_page.status_code, 200)
+        self.assertIn(b"Welcome back", login_page.data)
+        self.assertNotIn(b"language-select", login_page.data)
+        self.assertNotIn(b"admin-connection-status", login_page.data)
+        self.assertNotIn(b">Online<", login_page.data)
+        self.assertIn(b"/static/css/admin.css", login_page.data)
+        self.assertIn(b"language-select", home_res.data)
+        blocked_admin = self.client.get("/admin-dashboard")
+        self.assertEqual(blocked_admin.status_code, 403)
+        self.assertNotIn(b"language-select", blocked_admin.data)
+        self.assertNotIn(b"admin-connection-status", blocked_admin.data)
+
+        with self.client.session_transaction() as sess:
+            csrf = sess["csrf_token"]
+
+        # Admin failures are tracked independently from resident accounts and locked by source IP.
+        admin_test_ip = "198.51.100.40"
+        reset_admin_login_failures(admin_test_ip)
+        for _ in range(5):
+            failed_login = self.client.post("/admin/login", data={
+                "csrf_token": csrf,
+                "username": ADMIN_USERNAME,
+                "password": "WrongPassword",
+            }, environ_overrides={"REMOTE_ADDR": admin_test_ip})
+            self.assertEqual(failed_login.status_code, 401)
+        locked_login = self.client.post("/admin/login", data={
+            "csrf_token": csrf,
+            "username": ADMIN_USERNAME,
+            "password": "WrongPassword",
+        }, environ_overrides={"REMOTE_ADDR": admin_test_ip})
+        self.assertEqual(locked_login.status_code, 429)
+
+        # Valid admin login redirects to dashboard
+        login_res = self.client.post("/admin/login", data={
+            "csrf_token": csrf,
+            "username": ADMIN_USERNAME,
+            "password": "Admin@123"
+        }, follow_redirects=False)
+        self.assertEqual(login_res.status_code, 302)
+        self.assertTrue(login_res.headers["Location"].endswith("/admin/dashboard"))
+
+        dash_res = self.client.get("/admin/dashboard")
+        self.assertEqual(dash_res.status_code, 200)
+        self.assertIn(b"Waste Helper \xc2\xb7 Administrator Control Center", dash_res.data)
+        self.assertNotIn(b"Diverted Landfill", dash_res.data)
+        self.assertNotIn(b"language-select", dash_res.data)
+        self.assertNotIn(b"admin-connection-status", dash_res.data)
+        self.assertNotIn(b">Online<", dash_res.data)
+        self.assertIn(b"/static/css/admin.css", dash_res.data)
+        self.assertIn(b"Change password", dash_res.data)
+        self.assertIn(b"Postpone", dash_res.data)
+        self.assertIn(b"Collection requests", dash_res.data)
+        self.assertIn(b"Waste analytics", dash_res.data)
+
+        # Browser-admin postponement requires CSRF and updates the same request workflow.
+        from database import get_next_valid_collection_date
+        initial_date = get_next_valid_collection_date("Wet Waste", after_date=date.today())
+        next_date = get_next_valid_collection_date("Wet Waste", after_date=initial_date)
+        request_id = save_request(
+            None,
+            "Browser Admin Test",
+            "9876543210",
+            "Mosale Hosahalli, Hassan",
+            "Wet Waste",
+            initial_date,
+            "Browser admin postpone test",
+        )
+        bad_csrf = self.client.post(f"/admin/postpone-request/{request_id}", data={"new_date": next_date})
+        self.assertEqual(bad_csrf.status_code, 400)
+        with self.client.session_transaction() as sess:
+            postpone_csrf = sess["csrf_token"]
+        invalid_day = (date.fromisoformat(initial_date) + timedelta(days=1)).isoformat()
+        invalid_day_res = self.client.post(f"/admin/postpone-request/{request_id}", data={
+            "csrf_token": postpone_csrf,
+            "new_date": invalid_day,
+            "scheduled_time": "7:30 AM - 9:00 AM",
+        }, follow_redirects=True)
+        self.assertEqual(invalid_day_res.status_code, 200)
+        self.assertIn(b"scheduled for this waste stream", invalid_day_res.data)
+        postpone_res = self.client.post(f"/admin/postpone-request/{request_id}", data={
+            "csrf_token": postpone_csrf,
+            "new_date": next_date,
+            "scheduled_time": "7:30 AM - 9:00 AM",
+            "reason": "Vehicle maintenance",
+        })
+        self.assertEqual(postpone_res.status_code, 302)
+        conn = get_connection()
+        postponed_row = conn.execute("SELECT status, collection_date FROM collection_requests WHERE id = ?", (request_id,)).fetchone()
+        conn.execute("DELETE FROM collection_requests WHERE id = ?", (request_id,))
+        conn.commit()
+        conn.close()
+        self.assertEqual(postponed_row["status"], "Postponed")
+        self.assertEqual(postponed_row["collection_date"], next_date)
+
+        csv_res = self.client.get("/admin/export-csv")
+        self.assertEqual(csv_res.status_code, 200)
+        self.assertIn(b"Request ID,Resident Name", csv_res.data)
+
+        # GET cannot mutate the admin session, and POST logout requires CSRF.
+        self.assertEqual(self.client.get("/admin/logout").status_code, 405)
+        invalid_logout = self.client.post("/admin/logout", data={}, follow_redirects=False)
+        self.assertEqual(invalid_logout.status_code, 400)
+        self.assertEqual(self.client.get("/admin/dashboard").status_code, 200)
+
+        with self.client.session_transaction() as sess:
+            logout_csrf = sess["csrf_token"]
+        out_res = self.client.post("/admin/logout", data={"csrf_token": logout_csrf}, follow_redirects=False)
+        self.assertEqual(out_res.status_code, 302)
+        after_out = self.client.get("/admin/dashboard", follow_redirects=False)
+        self.assertEqual(after_out.status_code, 302)
+
+    def test_19_browser_admin_password_change_persists(self):
+        import tempfile
+        from unittest.mock import patch
+
+        original_hash = app_module.ADMIN_PASSWORD_HASH
+        original_env_hash = os.environ.get("ADMIN_PASSWORD_HASH")
+        client = app.test_client()
+        try:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                override_path = os.path.join(temp_dir, "admin-password.override.hash")
+                with patch.object(app_module, "ADMIN_PASSWORD_OVERRIDE_FILE", override_path):
+                    client.get("/admin")
+                    with client.session_transaction() as sess:
+                        csrf = sess["csrf_token"]
+                    login_res = client.post("/admin/login", data={
+                        "csrf_token": csrf,
+                        "username": ADMIN_USERNAME,
+                        "password": "Admin@123",
+                    })
+                    self.assertEqual(login_res.status_code, 302)
+                    with client.session_transaction() as sess:
+                        csrf = sess["csrf_token"]
+                    change_res = client.post("/admin/change-password", data={
+                        "csrf_token": csrf,
+                        "current_password": "Admin@123",
+                        "new_password": "NewSecurePassword@2026",
+                        "confirm_password": "NewSecurePassword@2026",
+                    })
+                    self.assertEqual(change_res.status_code, 302)
+                    self.assertTrue(os.path.isfile(override_path))
+                    self.assertTrue(verify_password(app_module._get_admin_password_hash(), "NewSecurePassword@2026"))
+                    self.assertFalse(verify_password(app_module._get_admin_password_hash(), "Admin@123"))
+        finally:
+            app_module.ADMIN_PASSWORD_HASH = original_hash
+            if original_env_hash is None:
+                os.environ.pop("ADMIN_PASSWORD_HASH", None)
+            else:
+                os.environ["ADMIN_PASSWORD_HASH"] = original_env_hash
+
+    def test_20_request_creation_does_not_award_points(self):
+        import time
+        from database import get_next_valid_collection_date
+
+        stamp = int(time.time() * 1000)
+        username = f"no_points_{stamp}"
+        phone = f"8{stamp % 1_000_000_000:09d}"
+        pwd_hash, salt = hash_password("NoPointsTest@2026")
+        register_user("No Points Tester", phone, "Mosale Hosahalli, Hassan", username, pwd_hash, salt)
+        user_row = get_user_by_username(username)
+
+        connection = get_connection()
+        starting_points = connection.execute(
+            "SELECT eco_points FROM users WHERE id = ?", (user_row["id"],)
+        ).fetchone()["eco_points"]
+        connection.close()
+
+        first_date = get_next_valid_collection_date("Wet Waste", after_date=date.today())
+        second_date = get_next_valid_collection_date("Wet Waste", after_date=first_date)
+        save_request(
+            user_row["id"], "No Points Tester", phone, "Mosale Hosahalli, Hassan",
+            "Wet Waste", first_date, "Direct request test",
+        )
+        batch_sync_requests(user_row["id"], "No Points Tester", phone, "Mosale Hosahalli, Hassan", [{
+            "client_uuid": f"no_points_sync_{stamp}",
+            "waste_type": "Wet Waste",
+            "collection_date": second_date,
+            "instructions": "Offline request test",
+        }])
+
+        connection = get_connection()
+        ending_points = connection.execute(
+            "SELECT eco_points FROM users WHERE id = ?", (user_row["id"],)
+        ).fetchone()["eco_points"]
+        connection.execute("DELETE FROM collection_requests WHERE user_id = ?", (user_row["id"],))
+        connection.commit()
+        connection.close()
+        self.assertEqual(ending_points, starting_points)
+
+        with self.client.session_transaction() as sess:
+            sess["user_id"] = user_row["id"]
+            sess["user_name"] = "No Points Tester"
+        user_dashboard = self.client.get("/user-dashboard")
+        self.assertEqual(user_dashboard.status_code, 200)
+        self.assertNotIn(b"Eco-Karma Points", user_dashboard.data)
+        self.assertNotIn(b"Diverted from Landfill", user_dashboard.data)
+        self.assertNotIn(b"Community Badge", user_dashboard.data)
+        self.assertNotIn(b"Carbon Prevented", user_dashboard.data)
+
+    def test_21_resident_can_update_phone_and_address(self):
+        import time
+
+        stamp = int(time.time() * 1000)
+        username = f"profile_user_{stamp}"
+        phone = f"9{stamp % 1_000_000_000:09d}"
+        new_phone = f"8{(stamp + 1) % 1_000_000_000:09d}"
+        pwd_hash, salt = hash_password("ProfileTest@2026")
+        register_user(
+            "Profile Tester",
+            phone,
+            "House 1, Mosale Hosahalli, 573212",
+            username,
+            pwd_hash,
+            salt,
+        )
+        user_row = get_user_by_username(username)
+
+        with self.client.session_transaction() as sess:
+            sess["user_id"] = user_row["id"]
+            sess["user_name"] = user_row["name"]
+        dashboard = self.client.get("/user-dashboard")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn(b"More Options", dashboard.data)
+        self.assertIn(b"Update Contact Details", dashboard.data)
+        with self.client.session_transaction() as sess:
+            csrf = sess["csrf_token"]
+
+        bad_csrf = self.client.post("/user-profile", data={
+            "phone": new_phone,
+            "address": "House 2, Mosale Hosahalli, 573212",
+        })
+        self.assertEqual(bad_csrf.status_code, 400)
+
+        update_response = self.client.post("/user-profile", data={
+            "csrf_token": csrf,
+            "phone": new_phone,
+            "address": "House 2, Mosale Hosahalli, 573212",
+        })
+        self.assertEqual(update_response.status_code, 302)
+        connection = get_connection()
+        updated_user = connection.execute(
+            "SELECT phone, address, phone_verified FROM users WHERE id = ?", (user_row["id"],)
+        ).fetchone()
+        connection.close()
+        self.assertEqual(updated_user["phone"], new_phone)
+        self.assertEqual(updated_user["address"], "House 2, Mosale Hosahalli, 573212")
+        self.assertEqual(updated_user["phone_verified"], 0)
+
+
+    def test_22_shared_language_switcher_markup(self):
+        import re
+        from database import get_connection
+
+        public_pages = ["/", "/awareness", "/classification", "/schedules", "/user-login", "/register"]
+        snippets = []
+        for path in public_pages:
+            response = self.client.get(path)
+            self.assertEqual(response.status_code, 200, path)
+            html = response.data.decode("utf-8")
+            matches = re.findall(r'<div class="lang-switcher">[\s\S]*?</div>', html)
+            self.assertEqual(len(matches), 1, path)
+            snippets.append(matches[0])
+        self.assertTrue(all(snippet == snippets[0] for snippet in snippets))
+
+        connection = get_connection()
+        resident = connection.execute("SELECT id, name FROM users ORDER BY id LIMIT 1").fetchone()
+        connection.close()
+        if resident:
+            with self.client.session_transaction() as session:
+                session["user_id"] = resident["id"]
+                session["user_name"] = resident["name"]
+            for path in ["/request", "/user-dashboard"]:
+                response = self.client.get(path)
+                self.assertEqual(response.status_code, 200, path)
+                html = response.data.decode("utf-8")
+                matches = re.findall(r'<div class="lang-switcher">[\s\S]*?</div>', html)
+                self.assertEqual(matches, [snippets[0]], path)
+

@@ -3,58 +3,18 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Collection Schedules | Waste Helper</title>
+    <title data-i18n="schedules_page_title">Collection Schedules | Waste Helper</title>
     
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#15803d">
     <link rel="stylesheet" href="/static/css/modern-theme.css">
-    <style>
-        .schedule-card {
-            background: white;
-            border-radius: var(--radius);
-            padding: 24px;
-            box-shadow: var(--shadow-sm);
-            border: 1px solid #e2e8f0;
-            display: flex;
-            flex-direction: column;
-            position: relative;
-        }
-
-        .schedule-card.today-highlight {
-            border: 2px solid #16a34a;
-            box-shadow: 0 0 15px rgba(22, 163, 74, 0.25);
-        }
-
-        .today-tag {
-            position: absolute;
-            top: 14px;
-            right: 14px;
-            background: #16a34a;
-            color: white;
-            font-size: 11px;
-            font-weight: 700;
-            padding: 3px 10px;
-            border-radius: 12px;
-            text-transform: uppercase;
-        }
-
-        .time-badge {
-            background: #f1f5f9;
-            color: #334155;
-            padding: 8px 12px;
-            border-radius: 6px;
-            font-size: 13.5px;
-            font-weight: 600;
-            margin: 10px 0 14px 0;
-            display: inline-block;
-        }
-    </style>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/waste-recycling.svg') }}">
 </head>
 <body>
 
     <header class="app-header">
         <a href="/" class="brand-wrapper">
-            <span class="brand-icon">📅</span>
+            <img class="brand-mark" src="{{ url_for('static', filename='icons/waste-recycling.svg') }}" alt="">
             <div>
                 <div class="brand-title" data-i18n="app_title">Waste Segregation & Collection Helper</div>
                 <div class="brand-subtitle" data-i18n="app_subtitle">Building a cleaner, greener community together</div>
@@ -62,95 +22,91 @@
         </a>
 
         <div class="header-controls">
-            <div class="lang-switcher">
-                <button class="lang-btn active" data-lang="en" onclick="setLanguage('en')">EN</button>
-                <button class="lang-btn" data-lang="hi" onclick="setLanguage('hi')">हिंदी</button>
-                <button class="lang-btn" data-lang="kn" onclick="setLanguage('kn')">ಕನ್ನಡ</button>
-            </div>
             <div id="network-status-container"></div>
         </div>
     </header>
 
-    <nav class="main-nav">
-        <a href="/" data-i18n="nav_home">Home</a>
-        <a href="/awareness" data-i18n="nav_awareness">Awareness</a>
-        <a href="/classification" data-i18n="nav_classification">Classification</a>
-        <a href="/schedules" class="active" data-i18n="nav_schedules">Schedules</a>
-        <a href="/request" class="request-cta" data-i18n="nav_request">♻ Request Collection</a>
-        
-        {% if is_user_logged_in %}
-            <a href="/user-dashboard" data-i18n="nav_dashboard">My Dashboard</a>
-            <a href="/user-logout" data-i18n="nav_logout">Logout</a>
-        {% else %}
-            <a href="/user-login" data-i18n="nav_login">Login</a>
-            <a href="/register" data-i18n="nav_register">Register</a>
-        {% endif %}
-    </nav>
+    {% from "_public_nav.html" import public_nav %}
+{{ public_nav() }}
 
-    <main class="page-container">
-        <div class="hero-box" style="padding: 30px 25px; margin-bottom: 25px;">
+    <main class="page-container schedules-page">
+        <section class="schedule-intro">
+            <p class="schedule-eyebrow" data-i18n="schedule_eyebrow">RESIDENT COLLECTION GUIDE</p>
             <h1 data-i18n="sched_title">Weekly Waste Collection Timings</h1>
-            <p data-i18n="sched_subtitle" style="margin-bottom: 0;">
-                Ensure waste is separated and placed out during designated hours.
-            </p>
-        </div>
+            <p data-i18n="sched_subtitle">Separate materials at home and prepare them before the collection window.</p>
+        </section>
 
-        <div class="cards-grid">
-            <!-- Wet Waste -->
-            <div class="schedule-card" id="card-wet" style="border-top: 5px solid #16a34a;">
-                <span class="today-tag" id="tag-wet" style="display: none;">Today's Pickup</span>
-                <h3 style="color: #166534;" data-i18n="wet_waste">🌱 Wet Waste (Biodegradable)</h3>
-                <div class="time-badge" data-i18n="wet_waste_timing">
-                    Monday, Wednesday & Friday (7:00 AM – 9:00 AM)
+        <section class="schedule-grid" aria-label="Waste collection schedules">
+            <article class="schedule-card schedule-wet" id="card-wet">
+                <div class="schedule-photo"><img src="{{ url_for('static', filename='images/wet-organic.jpg') }}" alt="Food scraps and garden matter being composted" loading="lazy"><span class="today-tag" id="tag-wet" hidden data-i18n="today_pickup">Today's pickup</span></div>
+                <div class="schedule-card-body">
+                    <p class="schedule-eyebrow" data-i18n="schedule_wet_bin">GREEN BIN · BIODEGRADABLE</p>
+                    <h2 data-i18n="schedule_wet_title">Wet &amp; organic waste</h2>
+                    <p class="schedule-description" data-i18n="schedule_wet_desc">Food scraps, fruit and vegetable peels, flowers, and garden clippings. Keep plastics out so organics can be composted.</p>
+                    <div class="schedule-time"><span data-i18n="collection_window">Collection window</span><strong data-i18n="wet_waste_timing">Monday, Wednesday &amp; Friday (7:00 AM – 9:00 AM)</strong></div>
+                    <div class="schedule-prep"><strong data-i18n="preparation">Preparation</strong><span data-i18n="schedule_wet_prep">Drain excess liquid, remove packaging, and place directly in the green bin.</span></div>
+                    <a href="{{ url_for('collection_request') }}?waste_type=Wet%20Waste" class="btn-primary schedule-action" data-i18n="book_wet_pickup">Request wet-waste collection</a>
                 </div>
-                <p style="color: #4b5563; font-size: 14px; margin-bottom: 15px;">
-                    Organic food scraps, fruit peels, vegetable ends, floral waste, and garden clippings. Must not be wrapped in plastic bags.
-                </p>
-                <a href="/request?waste_type=Wet%20Waste" class="btn-primary" style="margin-top: auto; text-align: center; font-size: 13.5px;">
-                    Book Wet Waste Pickup
-                </a>
-            </div>
+            </article>
 
-            <!-- Dry Waste -->
-            <div class="schedule-card" id="card-dry" style="border-top: 5px solid #2563eb;">
-                <span class="today-tag" id="tag-dry" style="display: none;">Today's Pickup</span>
-                <h3 style="color: #1e40af;" data-i18n="dry_waste">♻️ Dry Waste (Recyclable)</h3>
-                <div class="time-badge" data-i18n="dry_waste_timing">
-                    Tuesday & Saturday (9:00 AM – 11:00 AM)
+            <article class="schedule-card schedule-dry" id="card-dry">
+                <div class="schedule-photo"><img src="{{ url_for('static', filename='images/dry-recyclables.jpg') }}" alt="Plastic bottles sorted for recycling" loading="lazy"><span class="today-tag" id="tag-dry" hidden data-i18n="today_pickup">Today's pickup</span></div>
+                <div class="schedule-card-body">
+                    <p class="schedule-eyebrow" data-i18n="schedule_dry_bin">BLUE BIN · RECYCLABLE</p>
+                    <h2 data-i18n="schedule_dry_title">Dry recyclable waste</h2>
+                    <p class="schedule-description" data-i18n="schedule_dry_desc">Paper, flattened cardboard, clean plastic bottles, rinsed milk packets, metal containers, and glass jars.</p>
+                    <div class="schedule-time"><span data-i18n="collection_window">Collection window</span><strong data-i18n="dry_waste_timing">Tuesday &amp; Saturday (9:00 AM – 11:00 AM)</strong></div>
+                    <div class="schedule-prep"><strong data-i18n="preparation">Preparation</strong><span data-i18n="schedule_dry_prep">Empty, rinse, and dry containers. Flatten cardboard and keep materials free of food residue.</span></div>
+                    <a href="{{ url_for('collection_request') }}?waste_type=Dry%20Waste" class="btn-primary schedule-action" data-i18n="book_dry_pickup">Request dry-waste collection</a>
                 </div>
-                <p style="color: #4b5563; font-size: 14px; margin-bottom: 15px;">
-                    Paper, flattened cardboard boxes, rinsed milk packets, washed plastic bottles, metal containers, and glass items.
-                </p>
-                <a href="/request?waste_type=Dry%20Waste" class="btn-primary" style="margin-top: auto; text-align: center; font-size: 13.5px;">
-                    Book Dry Waste Pickup
-                </a>
-            </div>
+            </article>
 
-            <!-- Hazardous Waste -->
-            <div class="schedule-card" id="card-haz" style="border-top: 5px solid #dc2626;">
-                <span class="today-tag" id="tag-haz" style="display: none;">Today's Pickup</span>
-                <h3 style="color: #991b1b;" data-i18n="hazardous_waste">⚠️ Hazardous Waste</h3>
-                <div class="time-badge" data-i18n="hazardous_timing">
-                    Thursday (10:00 AM – 12:00 PM)
+            <article class="schedule-card schedule-hazard" id="card-haz">
+                <div class="schedule-photo"><img src="{{ url_for('static', filename='images/hazardous-batteries.jpg') }}" alt="Used batteries at a dedicated recycling collection point" loading="lazy"><span class="today-tag" id="tag-haz" hidden data-i18n="today_pickup">Today's pickup</span></div>
+                <div class="schedule-card-body">
+                    <p class="schedule-eyebrow" data-i18n="schedule_hazard_bin">SEPARATE · SPECIALIST HANDLING</p>
+                    <h2 data-i18n="schedule_hazard_title">Household hazardous waste</h2>
+                    <p class="schedule-description" data-i18n="schedule_hazard_desc">Batteries, paint and aerosol containers, fluorescent lamps, and expired medicines. Hand directly to authorized operators.</p>
+                    <div class="schedule-time"><span data-i18n="collection_window">Collection window</span><strong data-i18n="hazardous_timing">Thursday (10:00 AM – 12:00 PM)</strong></div>
+                    <div class="schedule-prep"><strong data-i18n="preparation">Preparation</strong><span data-i18n="schedule_hazard_prep">Keep chemicals sealed and labelled. Tape exposed battery terminals; never mix with household bins.</span></div>
+                    <a href="{{ url_for('collection_request') }}?waste_type=Hazardous%20Waste" class="btn-primary schedule-action" data-i18n="book_hazard_pickup">Request hazardous-waste collection</a>
                 </div>
-                <p style="color: #4b5563; font-size: 14px; margin-bottom: 15px;">
-                    Batteries, paints, aerosol canisters, tube lights, expired medications, and electronic waste. Hand directly to authorized operators.
-                </p>
-                <a href="/request?waste_type=Hazardous%20Waste" class="btn-primary" style="margin-top: auto; text-align: center; font-size: 13.5px;">
-                    Book Hazardous Pickup
-                </a>
-            </div>
-        </div>
+            </article>
 
-        <div style="background: white; border-radius: var(--radius); padding: 25px; box-shadow: var(--shadow-sm); border: 1px solid #e2e8f0; margin-bottom: 30px;">
-            <h3 style="color: var(--primary); margin-bottom: 12px;">📋 Resident Collection Protocols</h3>
-            <ul style="padding-left: 20px; color: #374151; font-size: 14.5px; line-height: 1.8;">
-                <li>Keep waste containers outside your doorstep 15 minutes before the stated pickup window.</li>
-                <li>Never mix hazardous items (like batteries or tube lights) with wet kitchen waste or recyclables.</li>
-                <li>In case of missed pickup, submit a collection request on this portal to notify the neighborhood waste coordinators.</li>
-                <li>Offline requests will automatically sync when internet access is re-established.</li>
+            <article class="schedule-card schedule-ewaste" id="card-ewaste">
+                <div class="schedule-photo"><img src="{{ url_for('static', filename='images/e-waste.jpg') }}" alt="Electronic components separated for responsible recycling" loading="lazy"><span class="today-tag" id="tag-ewaste" hidden data-i18n="today_pickup">Today's pickup</span></div>
+                <div class="schedule-card-body">
+                    <p class="schedule-eyebrow" data-i18n="schedule_ewaste_bin">E-WASTE · AUTHORIZED RECYCLER</p>
+                    <h2 data-i18n="schedule_ewaste_title">Electronics &amp; e-waste</h2>
+                    <p class="schedule-description" data-i18n="schedule_ewaste_desc">Phones, computers, chargers, cables, and small electrical appliances need specialist recovery.</p>
+                    <div class="schedule-time"><span data-i18n="collection_window">Collection window</span><strong data-i18n="hazardous_timing">Thursday (10:00 AM – 12:00 PM)</strong></div>
+                    <div class="schedule-prep"><strong data-i18n="preparation">Preparation</strong><span data-i18n="schedule_ewaste_prep">Back up and erase personal data where possible. Keep devices intact and batteries undamaged.</span></div>
+                    <a href="{{ url_for('collection_request') }}?waste_type=Hazardous%20Waste" class="btn-primary schedule-action" data-i18n="book_ewaste_pickup">Request e-waste collection</a>
+                </div>
+            </article>
+
+            <article class="schedule-card schedule-residual" id="card-residual">
+                <div class="schedule-photo"><img src="{{ url_for('static', filename='images/other-rejects.jpg') }}" alt="Broken bottle glass illustrating sharp residual waste" loading="lazy"></div>
+                <div class="schedule-card-body">
+                    <p class="schedule-eyebrow" data-i18n="schedule_residual_bin">RESIDUAL · WRAP SAFELY</p>
+                    <h2 data-i18n="schedule_residual_title">Sanitary &amp; other rejects</h2>
+                    <p class="schedule-description" data-i18n="schedule_residual_desc">Soiled hygiene items, broken ceramics, and materials not accepted in standard recycling.</p>
+                    <div class="schedule-time schedule-time-local"><span data-i18n="collection_window">Collection guidance</span><strong data-i18n="schedule_residual_window">Follow local reject-waste instructions; no separate request type is available here.</strong></div>
+                    <div class="schedule-prep"><strong data-i18n="preparation">Preparation</strong><span data-i18n="schedule_residual_prep">Seal soiled hygiene waste. Wrap sharp glass or ceramics in sturdy cardboard and mark it clearly.</span></div>
+                    <a href="{{ url_for('classification') }}" class="btn-secondary schedule-action" data-i18n="review_reject_guidance">Review disposal guidance</a>
+                </div>
+            </article>
+        </section>
+
+        <section class="schedule-protocol">
+            <div><p class="schedule-eyebrow" data-i18n="schedule_protocol_eyebrow">BEFORE COLLECTION</p><h2 data-i18n="schedule_protocol_title">A few simple preparation steps</h2></div>
+            <ul>
+                <li data-i18n="schedule_protocol_one">Place separated waste outside about 15 minutes before the collection window.</li>
+                <li data-i18n="schedule_protocol_two">Keep hazardous items apart from food waste and recyclable materials.</li>
+                <li data-i18n="schedule_protocol_three">If a pickup is missed, submit a collection request through this portal.</li>
+                <li data-i18n="schedule_protocol_four">Requests saved offline sync when internet access returns.</li>
             </ul>
-        </div>
+        </section>
     </main>
 
     <footer class="app-footer">
@@ -163,13 +119,15 @@
             const today = new Date().getDay(); // 0: Sun, 1: Mon, 2: Tue, 3: Wed, 4: Thu, 5: Fri, 6: Sat
             if ([1, 3, 5].includes(today)) {
                 document.getElementById('card-wet').classList.add('today-highlight');
-                document.getElementById('tag-wet').style.display = 'inline-block';
+                document.getElementById('tag-wet').hidden = false;
             } else if ([2, 6].includes(today)) {
                 document.getElementById('card-dry').classList.add('today-highlight');
-                document.getElementById('tag-dry').style.display = 'inline-block';
+                document.getElementById('tag-dry').hidden = false;
             } else if (today === 4) {
                 document.getElementById('card-haz').classList.add('today-highlight');
-                document.getElementById('tag-haz').style.display = 'inline-block';
+                document.getElementById('tag-haz').hidden = false;
+                document.getElementById('card-ewaste').classList.add('today-highlight');
+                document.getElementById('tag-ewaste').hidden = false;
             }
         });
     </script>

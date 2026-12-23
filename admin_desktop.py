@@ -42,8 +42,14 @@ os.environ["ADMIN_DESKTOP_CLIENT_TOKEN"] = VSCODE_CLIENT_TOKEN
 os.environ.setdefault("ADMIN_USERNAME", "admin")
 
 PASSWORD_HASH_FILE = os.path.join(SCRIPT_DIR, ".admin_password.hash")
+PASSWORD_OVERRIDE_FILE = os.path.join(SCRIPT_DIR, ".admin_password.override.hash")
 ONE_TIME_ADMIN_PASSWORD = ""
-ADMIN_PASSWORD_HASH = os.environ.get("ADMIN_PASSWORD_HASH", "")
+ADMIN_PASSWORD_HASH = ""
+if os.path.isfile(PASSWORD_OVERRIDE_FILE):
+    with open(PASSWORD_OVERRIDE_FILE, "r", encoding="utf-8") as hash_file:
+        ADMIN_PASSWORD_HASH = hash_file.read().strip()
+if not ADMIN_PASSWORD_HASH:
+    ADMIN_PASSWORD_HASH = os.environ.get("ADMIN_PASSWORD_HASH", "")
 if not ADMIN_PASSWORD_HASH:
     if os.path.isfile(PASSWORD_HASH_FILE):
         with open(PASSWORD_HASH_FILE, "r", encoding="utf-8") as hash_file:
@@ -584,7 +590,7 @@ def show_dashboard_screen():
                 a = res_a.json().get("analytics", {})
                 kpi_users.configure(text=f"👥 Users: {a.get('total_residents', 0)}")
                 analytics_label.configure(
-                    text=f"🌱 Wet: {a.get('wet_pct', 0)}%  |  ♻️ Dry: {a.get('dry_pct', 0)}%  |  ⚠️ Haz: {a.get('haz_pct', 0)}%  |  Diverted: {a.get('estimated_landfill_diverted_kg', 0)}kg"
+                    text=f"🌱 Wet: {a.get('wet_pct', 0)}%  |  ♻️ Dry: {a.get('dry_pct', 0)}%  |  ⚠️ Haz: {a.get('haz_pct', 0)}%"
                 )
 
             # Load requests

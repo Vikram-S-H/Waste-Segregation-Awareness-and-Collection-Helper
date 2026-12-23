@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ title }} | Waste Helper</title>
+    <link rel="stylesheet" href="/static/css/modern-theme.css">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/waste-recycling.svg') }}">
+    <style>
+        .email-auth-card{max-width:480px;margin:42px auto;background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:28px;box-shadow:var(--shadow-sm)}
+        .email-auth-card h1{font-size:23px;color:var(--primary);margin:0 0 8px}
+        .email-auth-card p{color:#64748b;font-size:14px;line-height:1.6}
+        .email-auth-card label{display:block;font-weight:600;font-size:13px;margin:18px 0 6px}
+        .email-auth-card input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:8px;font:inherit}
+        .email-error{padding:11px;border-radius:8px;background:#fef2f2;color:#991b1b;margin:12px 0;font-size:13px}
+    </style>
+</head>
+<body>
+<header class="app-header"><a href="/" class="brand-wrapper"><img class="brand-mark" src="{{ url_for('static', filename='icons/waste-recycling.svg') }}" alt=""><div><div class="brand-title">Waste Segregation &amp; Collection Helper</div><div class="brand-subtitle">Building a cleaner, greener community together</div></div></a></header>
+{% from "_public_nav.html" import public_nav %}{{ public_nav() }}
+<main class="page-container"><section class="email-auth-card">
+    <h1>{{ title }}</h1><p>{{ description }}</p>
+    {% if error %}<div class="email-error" role="alert">{{ error }}</div>{% endif %}
+    {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}
+        <div class="email-error" role="status" style="background:{{ '#fef2f2' if category == 'error' else '#f0fdf4' }};color:{{ '#991b1b' if category == 'error' else '#166534' }};">{{ message }}</div>
+    {% endfor %}{% endwith %}
+    <form method="POST" action="{{ form_action }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label for="email">Email address</label>
+        {% if email_fixed %}
+            <input type="email" id="email" value="{{ email_value }}" readonly>
+            <input type="hidden" name="email" value="{{ email_value }}">
+        {% else %}
+            <input type="email" id="email" name="email" value="{{ email_value }}" maxlength="254" autocomplete="email" required>
+        {% endif %}
+        <button class="btn-primary" type="submit" style="width:100%;margin-top:20px;padding:12px;">Send Email OTP</button>
+    </form>
+    <p style="margin:18px 0 0;"><a href="{% if session.get('user_id') %}/user-dashboard{% else %}/user-login{% endif %}" style="color:var(--primary);font-weight:600;">← Back</a></p>
+</section></main>
+<footer class="app-footer"><p>Waste Segregation Awareness and Community Collection Helper | {{ current_year }}</p></footer>
+</body>
+</html>

@@ -1,0 +1,33 @@
+{% macro public_nav() %}
+<nav class="main-nav" aria-label="Primary navigation">
+    <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav-content" aria-label="Open menu">
+        <span></span><span></span><span></span>
+    </button>
+    <div class="main-nav-content" id="primary-nav-content">
+        <div class="nav-links nav-links-primary">
+            <a href="/" class="{{ 'active' if request.path == '/' else '' }}" data-i18n="nav_home">Home</a>
+            <a href="/awareness" class="{{ 'active' if request.path == '/awareness' else '' }}" data-i18n="nav_awareness">Awareness</a>
+            <a href="/classification" class="{{ 'active' if request.path == '/classification' else '' }}" data-i18n="nav_classification">Classification</a>
+            <a href="/schedules" class="{{ 'active' if request.path == '/schedules' else '' }}" data-i18n="nav_schedules">Schedules</a>
+            <a href="/request" class="{{ 'active' if request.path == '/request' else '' }}" data-i18n="nav_request">Request Collection</a>
+        </div>
+        <div class="nav-links nav-links-account">
+            {% if is_user_logged_in %}
+            <a href="/user-dashboard" class="{{ 'active' if request.path == '/user-dashboard' else '' }}" data-i18n="nav_dashboard">My Dashboard</a>
+            <a href="/user-logout" data-i18n="nav_logout">Logout</a>
+            {% else %}
+            <a href="/user-login" class="{{ 'active' if request.path == '/user-login' else '' }}" data-i18n="nav_login">Login</a>
+            <a href="/register" class="{{ 'active' if request.path == '/register' else '' }}" data-i18n="nav_register">Register</a>
+            {% endif %}
+            <div class="lang-switcher">
+                <label class="lang-label" for="language-select" data-i18n="language_label">Language</label>
+                <select class="lang-select" id="language-select" aria-label="Choose language" data-i18n-attr="aria-label:language_select_aria">
+                    <option value="en">English</option>
+                    <option value="hi">हिंदी</option>
+                    <option value="kn">ಕನ್ನಡ</option>
+                </select>
+            </div>
+        </div>
+    </div>
+</nav>
+{% endmacro %}

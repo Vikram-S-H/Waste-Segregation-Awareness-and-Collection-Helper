@@ -1,4 +1,4 @@
-const CACHE_NAME = 'waste-helper-v3.2';
+const CACHE_NAME = 'waste-helper-v4.3';
 const TILE_CACHE_NAME = 'waste-helper-tiles-v2';
 const STATIC_ASSETS = [
   '/',
@@ -6,10 +6,14 @@ const STATIC_ASSETS = [
   '/classification',
   '/schedules',
   '/request',
-  '/user-login',
-  '/register',
   '/manifest.json',
   '/static/css/modern-theme.css',
+  '/static/icons/waste-recycling.svg',
+  '/static/images/wet-organic.jpg',
+  '/static/images/dry-recyclables.jpg',
+  '/static/images/hazardous-batteries.jpg',
+  '/static/images/e-waste.jpg',
+  '/static/images/other-rejects.jpg',
   '/static/js/i18n.js',
   '/static/js/offline-sync.js',
   '/static/js/notifications.js',
@@ -70,8 +74,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Skip API and admin endpoints from service worker caching to preserve live security
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin') || url.pathname.startsWith('/portal-admin')) {
+  // Never cache login, dashboard, feedback, or OTP pages: these contain
+  // session-specific content and must always be fetched from the server.
+  const privatePages = new Set([
+    '/user-login', '/register', '/user-dashboard', '/verify-otp',
+    '/forgot-password', '/reset-password', '/change-password', '/add-email'
+  ]);
+  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin') ||
+      url.pathname.startsWith('/portal-admin') || privatePages.has(url.pathname)) {
     return;
   }
 

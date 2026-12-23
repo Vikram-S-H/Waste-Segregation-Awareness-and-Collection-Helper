@@ -92,13 +92,14 @@ class WasteNotificationCenter {
   }
 
   getTypeStyle(notifType) {
+    const t = window.t || ((key) => key);
     if (notifType === 'postponed') {
       return {
         icon: '🗓️',
         bg: '#fff7ed',
         border: '#fdba74',
         titleColor: '#9a3412',
-        badge: 'Postponed'
+        badge: t('notif_postponed')
       };
     }
     if (notifType === 'approved') {
@@ -107,7 +108,7 @@ class WasteNotificationCenter {
         bg: '#f0fdf4',
         border: '#86efac',
         titleColor: '#166534',
-        badge: 'Confirmed'
+        badge: t('notif_confirmed')
       };
     }
     return {
@@ -115,7 +116,7 @@ class WasteNotificationCenter {
       bg: '#eff6ff',
       border: '#93c5fd',
       titleColor: '#1e40af',
-      badge: 'Schedule Update'
+      badge: t('notif_schedule_update')
     };
   }
 
@@ -148,8 +149,8 @@ class WasteNotificationCenter {
       const style = this.getTypeStyle(item.notif_type);
       const smsSent = item.sms_status === 'sent';
       const smsBadge = smsSent
-        ? `📱 SMS Delivered to ${this.escapeHtml(item.sms_recipient || 'Mobile')}`
-        : `📱 SMS Alert ${item.sms_recipient ? '(' + this.escapeHtml(item.sms_recipient) + ')' : ''}`;
+        ? `${window.t ? window.t('notif_sms_delivered', { recipient: this.escapeHtml(item.sms_recipient || (window.t ? window.t('notif_mobile') : 'Mobile')) }) : `📱 SMS Delivered to ${this.escapeHtml(item.sms_recipient || 'Mobile')}`}`
+        : `${window.t ? window.t('notif_sms_alert', { recipient: item.sms_recipient ? '(' + this.escapeHtml(item.sms_recipient) + ')' : '' }) : `📱 SMS Alert ${item.sms_recipient ? '(' + this.escapeHtml(item.sms_recipient) + ')' : ''}`}`;
 
       return `
         <div style="background:${style.bg};border:1px solid ${style.border};border-radius:10px;padding:12px 14px;margin-bottom:10px;">
@@ -173,8 +174,8 @@ class WasteNotificationCenter {
       <div style="background:#ffffff;border-radius:14px;max-width:520px;width:100%;max-height:85vh;display:flex;flex-direction:column;box-shadow:0 20px 45px rgba(0,0,0,0.3);border:1px solid #e2e8f0;overflow:hidden;">
         <div style="background:linear-gradient(135deg,#052e16,#15803d);color:white;padding:15px 18px;display:flex;justify-content:space-between;align-items:center;">
           <div>
-            <div style="font-size:16px;font-weight:700;">🔔 Pickup Status &amp; SMS Alerts</div>
-            <div style="font-size:12px;color:#bbf7d0;">${unreadItems.length} new update(s) for your collection requests</div>
+            <div style="font-size:16px;font-weight:700;" data-i18n="notif_heading">🔔 Pickup Status &amp; SMS Alerts</div>
+              <div style="font-size:12px;color:#bbf7d0;">${window.t ? window.t('notif_new_updates', { count: unreadItems.length }) : `${unreadItems.length} new update(s) for your collection requests`}</div>
           </div>
           <button type="button" id="waste-notif-close-x" aria-label="Close notification" style="background:transparent;border:none;color:white;font-size:18px;cursor:pointer;">✕</button>
         </div>
@@ -182,8 +183,8 @@ class WasteNotificationCenter {
           ${cardsHtml}
         </div>
         <div style="padding:12px 16px;background:#f8fafc;border-top:1px solid #e2e8f0;display:flex;justify-content:flex-end;gap:10px;">
-          <a href="/user-dashboard" style="padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;color:#334155;text-decoration:none;font-size:13px;font-weight:600;">View Dashboard</a>
-          <button type="button" id="waste-notif-ack-btn" style="background:#15803d;color:white;border:none;padding:9px 16px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;">Acknowledge &amp; Close</button>
+          <a href="/user-dashboard" style="padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;color:#334155;text-decoration:none;font-size:13px;font-weight:600;" data-i18n="notif_view_dashboard">View Dashboard</a>
+          <button type="button" id="waste-notif-ack-btn" style="background:#15803d;color:white;border:none;padding:9px 16px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;" data-i18n="notif_ack_close">Acknowledge &amp; Close</button>
         </div>
       </div>
     `;

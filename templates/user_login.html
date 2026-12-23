@@ -3,11 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Resident Login | Waste Helper</title>
+    <title data-i18n="user_login_page_title">Resident Login | Waste Helper</title>
     
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#15803d">
     <link rel="stylesheet" href="/static/css/modern-theme.css">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/waste-recycling.svg') }}">
     <style>
         .auth-card {
             background: white;
@@ -102,7 +103,7 @@
 
     <header class="app-header">
         <a href="/" class="brand-wrapper">
-            <span class="brand-icon">♻️</span>
+            <img class="brand-mark" src="{{ url_for('static', filename='icons/waste-recycling.svg') }}" alt="">
             <div>
                 <div class="brand-title" data-i18n="app_title">Waste Segregation & Collection Helper</div>
                 <div class="brand-subtitle" data-i18n="app_subtitle">Building a cleaner, greener community together</div>
@@ -110,24 +111,12 @@
         </a>
 
         <div class="header-controls">
-            <div class="lang-switcher">
-                <button class="lang-btn active" data-lang="en" onclick="setLanguage('en')">EN</button>
-                <button class="lang-btn" data-lang="hi" onclick="setLanguage('hi')">हिंदी</button>
-                <button class="lang-btn" data-lang="kn" onclick="setLanguage('kn')">ಕನ್ನಡ</button>
-            </div>
             <div id="network-status-container"></div>
         </div>
     </header>
 
-    <nav class="main-nav">
-        <a href="/" data-i18n="nav_home">Home</a>
-        <a href="/awareness" data-i18n="nav_awareness">Awareness</a>
-        <a href="/classification" data-i18n="nav_classification">Classification</a>
-        <a href="/schedules" data-i18n="nav_schedules">Schedules</a>
-        <a href="/request" class="request-cta" data-i18n="nav_request">♻ Request Collection</a>
-        <a href="/user-login" class="active" data-i18n="nav_login">Login</a>
-        <a href="/register" data-i18n="nav_register">Register</a>
-    </nav>
+    {% from "_public_nav.html" import public_nav %}
+{{ public_nav() }}
 
     <main class="page-container">
         <div class="auth-card">
@@ -140,9 +129,15 @@
 
             {% if request.args.get('registered') %}
                 <div class="success-alert">
-                    ✅ Account created successfully! Please sign in with your credentials.
+                    ✅ Account created and email verified successfully! Please sign in with your credentials.
                 </div>
             {% endif %}
+            {% if request.args.get('password_reset') %}
+                <div class="success-alert">✅ Your password has been reset. Sign in using your new password.</div>
+            {% endif %}
+            {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}
+                <div class="success-alert">{{ message }}</div>
+            {% endfor %}{% endwith %}
 
             {% if error %}
                 <div class="error-alert">
@@ -169,6 +164,10 @@
                 </button>
             </form>
 
+            <div style="text-align:center;margin-top:12px;font-size:13.5px;">
+                <a href="/forgot-password" style="color:var(--primary);font-weight:600;text-decoration:none;">Forgot password?</a>
+            </div>
+
             <div style="text-align: center; margin-top: 18px; font-size: 14px; color: var(--text-muted);">
                 Don't have an account? <a href="/register" style="color: var(--primary); font-weight: 600; text-decoration: none;" data-i18n="register_btn">Register here</a>
             </div>
@@ -177,14 +176,7 @@
                 <a href="/" style="color: var(--text-muted); text-decoration: none;">← Back to Home</a>
             </div>
 
-            <!-- 4-Step Security Assurance Box -->
-            <div class="security-steps-box">
-                <div style="font-weight: 700; color: #1e293b; margin-bottom: 6px;">🛡️ 4-Step Cryptographic Lock Protection:</div>
-                <div class="security-step-item">✓ Step 1: Input Sanitization & Anti-CSRF Nonce</div>
-                <div class="security-step-item">✓ Step 2: Per-Account Dynamic Cryptographic Salt</div>
-                <div class="security-step-item">✓ Step 3: PBKDF2 Multi-Round Key Derivation</div>
-                <div class="security-step-item">✓ Step 4: Brute-Force Rate Limiting & Account Lockout</div>
-            </div>
+            
         </div>
     </main>
 

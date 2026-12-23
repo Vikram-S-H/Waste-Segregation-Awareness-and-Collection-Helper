@@ -3,11 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Waste Classification | Waste Helper</title>
+    <title data-i18n="classification_page_title">Waste Classification | Waste Helper</title>
     
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" content="#15803d">
     <link rel="stylesheet" href="/static/css/modern-theme.css">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icons/waste-recycling.svg') }}">
     <style>
         .search-container {
             background: white;
@@ -115,7 +116,7 @@
 
     <header class="app-header">
         <a href="/" class="brand-wrapper">
-            <span class="brand-icon">♻️</span>
+            <img class="brand-mark" src="{{ url_for('static', filename='icons/waste-recycling.svg') }}" alt="">
             <div>
                 <div class="brand-title" data-i18n="app_title">Waste Segregation & Collection Helper</div>
                 <div class="brand-subtitle" data-i18n="app_subtitle">Building a cleaner, greener community together</div>
@@ -123,30 +124,12 @@
         </a>
 
         <div class="header-controls">
-            <div class="lang-switcher">
-                <button class="lang-btn active" data-lang="en" onclick="setLanguage('en')">EN</button>
-                <button class="lang-btn" data-lang="hi" onclick="setLanguage('hi')">हिंदी</button>
-                <button class="lang-btn" data-lang="kn" onclick="setLanguage('kn')">ಕನ್ನಡ</button>
-            </div>
             <div id="network-status-container"></div>
         </div>
     </header>
 
-    <nav class="main-nav">
-        <a href="/" data-i18n="nav_home">Home</a>
-        <a href="/awareness" data-i18n="nav_awareness">Awareness</a>
-        <a href="/classification" class="active" data-i18n="nav_classification">Classification</a>
-        <a href="/schedules" data-i18n="nav_schedules">Schedules</a>
-        <a href="/request" class="request-cta" data-i18n="nav_request">♻ Request Collection</a>
-        
-        {% if is_user_logged_in %}
-            <a href="/user-dashboard" data-i18n="nav_dashboard">My Dashboard</a>
-            <a href="/user-logout" data-i18n="nav_logout">Logout</a>
-        {% else %}
-            <a href="/user-login" data-i18n="nav_login">Login</a>
-            <a href="/register" data-i18n="nav_register">Register</a>
-        {% endif %}
-    </nav>
+    {% from "_public_nav.html" import public_nav %}
+{{ public_nav() }}
 
     <main class="page-container">
         <div class="search-container">
@@ -157,22 +140,22 @@
 
             <div class="search-input-wrapper">
                 <input type="text" id="wasteInput" placeholder="E.g., Banana peel, battery, milk pouch, cardboard..." data-i18n="search_placeholder" autocomplete="off">
-                <button type="button" id="voiceSearchBtn" class="btn-secondary" style="padding: 12px 16px; font-size: 16px;" title="Voice search item" onclick="startVoiceSearch()">🎙️ Voice</button>
-                <button type="button" class="btn-secondary" style="padding: 12px 16px; font-size: 14px;" onclick="document.getElementById('wastePhotoInput').click()">📸 Photo Scan</button>
+                <button type="button" id="voiceSearchBtn" class="btn-secondary" style="padding: 12px 16px; font-size: 16px;" title="Voice search item" data-i18n="classification_voice" data-i18n-attr="title:classifier_search_voice" onclick="startVoiceSearch()">🎙️ Voice</button>
+                <button type="button" class="btn-secondary" style="padding: 12px 16px; font-size: 14px;" data-i18n="classification_photo" onclick="document.getElementById('wastePhotoInput').click()">📸 Photo Scan</button>
                 <input type="file" id="wastePhotoInput" accept="image/*" style="display: none;" onchange="handlePhotoUpload(this)">
                 <button class="btn-primary" onclick="classifyWasteItem()" data-i18n="btn_classify">Identify & Classify</button>
             </div>
 
             <div id="photoPreviewContainer" style="display: none; align-items: center; gap: 12px; background: #f0fdf4; border: 1px dashed #86efac; padding: 12px; border-radius: 8px; margin-bottom: 15px;">
-                <img id="photoPreviewImg" src="" alt="Scanned Waste Preview" style="width: 50px; height: 50px; object-fit: cover; border-radius: 6px;">
+                <img id="photoPreviewImg" src="" alt="Scanned Waste Preview" data-i18n-attr="alt:classification_preview_alt" style="width: 50px; height: 50px; object-fit: cover; border-radius: 6px;">
                 <div style="font-size: 13.5px; color: #166534;">
-                    Scanned image: <strong id="scannedPhotoName">photo.jpg</strong>
-                    <div id="photoScanStatus" style="font-size: 12px; color: #4b5563;">Visual waste classifier matching...</div>
+                    <span data-i18n="classification_scanned">Scanned image:</span> <strong id="scannedPhotoName">photo.jpg</strong>
+                    <div id="photoScanStatus" style="font-size: 12px; color: #4b5563;" data-i18n="classification_matching">Visual waste classifier matching...</div>
                 </div>
             </div>
 
             <div class="quick-chips">
-                <span style="font-size: 13px; color: var(--text-muted); align-self: center;">Quick Picks:</span>
+                <span style="font-size: 13px; color: var(--text-muted); align-self: center;" data-i18n="classification_quick">Quick Picks:</span>
                 <button class="quick-chip" onclick="setAndSearch('banana peel')">🍌 Banana Peel</button>
                 <button class="quick-chip" onclick="setAndSearch('plastic bottle')">🧴 Plastic Bottle</button>
                 <button class="quick-chip" onclick="setAndSearch('battery')">🔋 Used Battery</button>
@@ -284,15 +267,15 @@
             const rawInput = document.getElementById('wasteInput').value.trim();
             const input = rawInput.toLowerCase();
             if (!input) {
-                alert('Please enter an item name.');
+                alert(window.t ? window.t('classification_empty') : 'Please enter an item name.');
                 return;
             }
 
             const curLang = localStorage.getItem('waste_helper_lang') || 'en';
             const displayTitle = rawInput.charAt(0).toUpperCase() + rawInput.slice(1);
 
-            // Consult strong server AI classifier first when online; gracefully fall back to offline engine
-            fetch(`/api/search?q=${encodeURIComponent(rawInput)}&lang=${encodeURIComponent(curLang)}&provider=auto`)
+            // Use the built-in rule-based classifier for known waste items
+            fetch(`/api/search?q=${encodeURIComponent(rawInput)}&lang=${encodeURIComponent(curLang)}`)
                 .then(res => res.json())
                 .then(data => {
                     if (data.found) {
@@ -314,7 +297,7 @@
                                 '🤖',
                                 'cat-non',
                                 'Input Check Required',
-                                data.instructions || 'Please enter a valid waste item name or ask EcoBot AI at the bottom-right!',
+                                data.instructions || 'I could not identify this item from the built-in waste guide. Please describe its material and condition or ask the Waste Assistant.',
                                 data.days || 'Refer to Weekly Schedule'
                             );
                         }
@@ -344,7 +327,7 @@
         function startVoiceSearch() {
             const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
             if (!SpeechRecognition) {
-                alert("Speech recognition is not supported in this browser.");
+                alert(window.t ? window.t('classification_no_speech') : "Speech recognition is not supported in this browser.");
                 return;
             }
             const recognition = new SpeechRecognition();
@@ -353,7 +336,7 @@
             recognition.lang = langCodes[curLang] || 'en-IN';
 
             const btn = document.getElementById('voiceSearchBtn');
-            btn.textContent = '🔴 Listening...';
+            btn.textContent = window.t ? window.t('classification_listening') : '🔴 Listening...';
             btn.style.background = '#fee2e2';
 
             recognition.onresult = function(event) {
@@ -363,25 +346,25 @@
             };
 
             recognition.onend = function() {
-                btn.textContent = '🎙️ Voice';
+                btn.textContent = window.t ? window.t('classification_voice') : '🎙️ Voice';
                 btn.style.background = 'white';
             };
 
             recognition.onerror = function() {
-                btn.textContent = '🎙️ Voice';
+                btn.textContent = window.t ? window.t('classification_voice') : '🎙️ Voice';
                 btn.style.background = 'white';
             };
 
             recognition.start();
         }
 
-        // Photo / Image scan handler (calls /api/classify-image for local Ollama Vision AI, falls back to strict offline check)
+        // Photo / Image suggestion handler (uses the filename only; image pixels are not analysed)
         function handlePhotoUpload(input) {
             if (!input.files || !input.files[0]) return;
             const file = input.files[0];
 
             if (!file.type || !file.type.startsWith('image/')) {
-                alert('Please select a valid image file (JPG, PNG, WEBP, etc.).');
+                alert(window.t ? window.t('classification_invalid_image') : 'Please select a valid image file (JPG, PNG, WEBP, etc.).');
                 input.value = '';
                 return;
             }
@@ -414,14 +397,14 @@
                     document.getElementById('wasteInput').value = foundKeyword;
                     classifyWasteItem();
                 } else {
-                    if (statusEl) statusEl.textContent = 'No recognizable waste item detected in this photo.';
+                    if (statusEl) statusEl.textContent = 'The filename did not identify an item. Photo contents are not analysed; type the item name for classification.';
                     document.getElementById('wasteInput').value = '';
                     renderClassificationCard(
                         'Photo Scan Result',
                         '❓',
                         'cat-non',
                         'No Waste Detected',
-                        'The uploaded image does not appear to contain any recognizable waste item. Use a clear waste photo or enter the item name above.',
+                        'The filename did not identify a known waste item. Photo contents are not analysed. Please type the item name above.',
                         'No pickup scheduled'
                     );
                 }
@@ -432,7 +415,7 @@
                 document.getElementById('photoPreviewImg').src = dataUrl;
                 document.getElementById('scannedPhotoName').textContent = file.name;
                 document.getElementById('photoPreviewContainer').style.display = 'flex';
-                if (statusEl) statusEl.textContent = 'Inspecting photo with AI waste classifier...';
+                if (statusEl) statusEl.textContent = 'Checking the filename for a known waste item. Photo contents are not analysed.';
 
                 if (!navigator.onLine) {
                     runOfflinePhotoFallback();
@@ -443,12 +426,12 @@
                 fetch('/api/classify-image', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ image: dataUrl, filename: file.name, lang: curLang })
+                    body: JSON.stringify({ filename: file.name, lang: curLang })
                 })
                     .then(res => res.json())
                     .then(data => {
                         if (data.found) {
-                            if (statusEl) statusEl.textContent = `Identified: ${data.item} (${data.provider || 'AI'})`;
+                            if (statusEl) statusEl.textContent = `Filename suggestion: ${data.item}. Photo contents were not analysed.`;
                             document.getElementById('wasteInput').value = data.item || '';
                             renderClassificationCard(
                                 data.item || 'Scanned Waste Item',
@@ -459,14 +442,14 @@
                                 data.days || data.collection_window || 'Refer to Weekly Schedule'
                             );
                         } else {
-                            if (statusEl) statusEl.textContent = 'No waste material detected in this photo.';
+                            if (statusEl) statusEl.textContent = 'The filename did not identify an item. Type the item name for classification; photo contents are not analysed.';
                             document.getElementById('wasteInput').value = '';
                             renderClassificationCard(
                                 'Photo Scan Result',
                                 '❓',
                                 'cat-non',
-                                data.category || 'No Waste Detected',
-                                data.instructions || 'The uploaded image does not appear to contain waste material.',
+                                data.category || 'Text description required',
+                                data.instructions || 'Automatic image recognition is not included. Please type the item name or material.',
                                 data.days || 'No pickup scheduled'
                             );
                         }

@@ -1,8 +1,10 @@
-// Interactive AI Waste Assistant Widget (EcoBot)
+// Interactive rule-based Waste Assistant Widget (EcoBot)
 
 class EcoBotWidget {
   constructor() {
     this.isOpen = false;
+    this.isSending = false;
+    this.abortController = null;
     this.messages = [];
     this.currentLang = localStorage.getItem('waste_helper_lang') || 'en';
     this.init();
@@ -33,45 +35,35 @@ class EcoBotWidget {
     wrapper.id = 'ecobot-container';
     wrapper.innerHTML = `
       <!-- Floating Trigger Button -->
-      <button id="ecobot-fab" class="ecobot-fab" title="Ask Waste Management Expert" aria-label="Open Waste Expert Assistant">
-        <span class="ecobot-fab-icon">🤖</span>
-        <span class="ecobot-fab-label">AI Helper</span>
+      <button id="ecobot-fab" class="ecobot-fab" title="Waste Assistant" aria-label="Open Waste Assistant" aria-controls="ecobot-window" aria-expanded="false">
+        <span class="ecobot-fab-icon" aria-hidden="true"></span>
+        <span class="ecobot-fab-label">Waste Assistant</span>
       </button>
 
       <!-- Chat Modal Window -->
-      <div id="ecobot-window" class="ecobot-window">
+      <div id="ecobot-window" class="ecobot-window" role="dialog" aria-modal="false" aria-label="Waste Assistant" aria-hidden="true">
         <div class="ecobot-header">
           <div class="ecobot-title-group">
-            <span class="ecobot-avatar">🌱</span>
+            <img class="ecobot-avatar" src="/static/icons/waste-recycling.svg" alt="">
             <div>
-              <h4 id="ecobot-title">Waste Management Expert</h4>
-              <span id="ecobot-status-text" class="ecobot-status">Interactive expert • English / Hindi / Kannada</span>
+              <h4 id="ecobot-title">Waste Assistant</h4>
+              <span id="ecobot-status-text" class="ecobot-status">Waste guidance · English / Hindi / Kannada</span>
             </div>
           </div>
           <div class="ecobot-header-actions">
-            <button id="ecobot-clear" class="ecobot-clear-btn" title="Start a new chat" aria-label="Start new chat">＋</button>
+            <button id="ecobot-clear" class="ecobot-clear-btn" title="Start a new conversation" aria-label="Clear conversation and start over"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.64-6.36L3 8"/><path d="M3 3v5h5"/></svg></button>
             <button id="ecobot-close" class="ecobot-close-btn" aria-label="Close Chat">✕</button>
           </div>
         </div>
 
-        <!-- Quick Question Chips -->
-        <div class="ecobot-chips">
-          <button class="ecobot-chip" data-q="Computer">💻 Computer</button>
-          <button class="ecobot-chip" data-q="How to dispose batteries?">🔋 Batteries</button>
-          <button class="ecobot-chip" data-q="When is dry waste collected?">📅 Schedule</button>
-          <button class="ecobot-chip" data-q="Can thermocol be recycled?">📦 Thermocol</button>
-          <button class="ecobot-chip" data-q="How does offline sync work?">⚡ Offline sync</button>
-        </div>
-        <div id="ecobot-followups" class="ecobot-followups" aria-label="Suggested follow-up questions"></div>
-
         <!-- Messages Area -->
-        <div id="ecobot-messages" class="ecobot-messages"></div>
+        <div id="ecobot-messages" class="ecobot-messages" aria-live="polite" aria-relevant="additions"></div>
 
         <!-- Input Area -->
         <form id="ecobot-form" class="ecobot-input-area">
-          <textarea type="text" id="ecobot-input" rows="1" placeholder="Ask about an item or collection schedule…" autocomplete="off" required></textarea>
-          <button type="button" id="ecobot-mic" class="ecobot-mic-btn" title="Speak question" aria-label="Voice input">🎙️</button>
-          <button type="submit" id="ecobot-send" aria-label="Send message">➤</button>
+          <textarea id="ecobot-input" rows="1" maxlength="1000" placeholder="Ask about an item or collection schedule…" autocomplete="off" required></textarea>
+              <button type="button" id="ecobot-mic" class="ecobot-mic-btn" title="Speak question" aria-label="Voice input">🎙️</button>
+              <button type="submit" id="ecobot-send" aria-label="Send message">➤</button>
         </form>
       </div>
     `;
@@ -85,16 +77,15 @@ class EcoBotWidget {
     const closeBtn = document.getElementById('ecobot-close');
     const clearBtn = document.getElementById('ecobot-clear');
     const form = document.getElementById('ecobot-form');
-    const chips = document.querySelectorAll('.ecobot-chip');
     const micBtn = document.getElementById('ecobot-mic');
     const input = document.getElementById('ecobot-input');
 
     fab.addEventListener('click', () => this.toggleChat());
     closeBtn.addEventListener('click', () => this.toggleChat(false));
     clearBtn.addEventListener('click', () => {
+      if (this.isSending) return;
       this.messages = [];
       document.getElementById('ecobot-messages').innerHTML = '';
-      this.renderFollowups([]);
       this.updateWelcomeMessage();
       input.focus();
     });
@@ -107,7 +98,7 @@ class EcoBotWidget {
       e.preventDefault();
       const inputEl = document.getElementById('ecobot-input');
       const text = inputEl.value.trim();
-      if (text) {
+      if (text && !this.isSending) {
         this.sendMessage(text);
         inputEl.value = '';
         inputEl.style.height = 'auto';
@@ -126,12 +117,6 @@ class EcoBotWidget {
       }
     });
 
-    chips.forEach(chip => {
-      chip.addEventListener('click', () => {
-        const query = chip.getAttribute('data-q');
-        this.sendMessage(query);
-      });
-    });
   }
 
   startVoiceInput() {
@@ -176,11 +161,17 @@ class EcoBotWidget {
   toggleChat(forceState = null) {
     this.isOpen = forceState !== null ? forceState : !this.isOpen;
     const win = document.getElementById('ecobot-window');
+    const fab = document.getElementById('ecobot-fab');
     if (this.isOpen) {
       win.classList.add('active');
+      win.setAttribute('aria-hidden', 'false');
+      fab.setAttribute('aria-expanded', 'true');
       document.getElementById('ecobot-input').focus();
     } else {
       win.classList.remove('active');
+      win.setAttribute('aria-hidden', 'true');
+      fab.setAttribute('aria-expanded', 'false');
+      fab.focus();
     }
   }
 
@@ -191,29 +182,19 @@ class EcoBotWidget {
 
     const copy = {
       en: {
-        title: 'Waste Management Expert',
-        status: 'Smart expert • English • Kannada • Voice',
-        welcome: 'Hello! I am your waste-management expert. Ask me an item name, a disposal problem, collection schedule, segregation question, or upload context. I can explain preparation, safety, reuse, recycling and the correct bin.',
-        chips: [
-          ['♻️ Segregate', 'How do I segregate household waste?'],
-          ['🔋 Batteries', 'Where should I dispose of batteries?'],
-          ['🌱 Wet Waste', 'What is wet waste?'],
-          ['💻 E-Waste', 'What happens to e-waste?'],
-          ['📅 Schedule', 'When is my collection scheduled?'],
-          ['🚛 Request', 'How do I request waste collection?']
-        ],
+        title: 'Waste Assistant',
+        status: 'Waste guidance · English / Hindi / Kannada',
+        welcome: 'Hello! I can help you understand waste categories, safe preparation, recycling, composting, and the collection guidance available here. Ask in your own words; if an item is ambiguous, I may ask for a little more detail.',
       },
       hi: {
-        title: 'कचरा प्रबंधन विशेषज्ञ',
-        status: 'विशेषज्ञ मार्गदर्शन • हिंदी',
-        welcome: 'नमस्ते! मैं आपका कचरा प्रबंधन विशेषज्ञ हूँ। वस्तु, विलेवारी समस्या, संग्रह समय या वेस्ट-सेग्रिगेशन के बारे में पूछें। मैं तैयारी, सुरक्षा, पुनः उपयोग, रीसाइक्लिंग और सही डिब्बा बता सकता हूँ।',
-        chips: [['💻 कंप्यूटर', 'Computer'], ['🔋 बैटरी', 'बैटरी का निपटान कैसे करें?'], ['📅 समय', 'सूखा कचरा कब लिया जाता है?'], ['♻️ तैयारी', 'प्लास्टिक बोतल कैसे तैयार करें?']],
+        title: 'कचरा सहायक',
+        status: 'कचरा मार्गदर्शन · हिंदी',
+        welcome: 'नमस्ते! मैं कचरे की श्रेणियों, सुरक्षित तैयारी, पुनर्चक्रण, कम्पोस्ट और यहां उपलब्ध संग्रह जानकारी में मदद कर सकता हूँ। अपना प्रश्न सामान्य भाषा में पूछें; जानकारी कम होने पर मैं और विवरण पूछूँगा।',
       },
       kn: {
-        title: 'ತ್ಯಾಜ್ಯ ನಿರ್ವಹಣಾ ತಜ್ಞ',
-        status: 'ತಜ್ಞರ ಮಾರ್ಗದರ್ಶನ • ಕನ್ನಡ',
-        welcome: 'ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ ತ್ಯಾಜ್ಯ ನಿರ್ವಹಣಾ ತಜ್ಞ. ವಸ್ತು, ವಿಲೇವಾರಿ, ಸಂಗ್ರಹದ ದಿನಾಂಕ, ವಿಂಗಡಣೆ ಅಥವಾ ಸುರಕ್ಷತಾ ಬಗ್ಗೆ ಕೇಳಿ. ನಿಖರವಾದ ತಯಾರಿ ವಿಧಾನ, ಸುರಕ್ಷತೆ, ಮರುಬಳಕೆ ಮತ್ತು ಸರಿಯಾದ ಕಸದ ಬುಟ್ಟಿಯನ್ನು ವಿವರಿಸುತ್ತೇನೆ.',
-        chips: [['💻 ಕಂಪ್ಯೂಟರ್', 'Computer'], ['🔋 ಬ್ಯಾಟರಿ', 'ಬ್ಯಾಟರಿಗಳನ್ನು ಸುರಕ್ಷಿತವಾಗಿ ವಿಲೇವಾರಿ ಮಾಡುವುದು ಹೇಗೆ?'], ['📅 ವೇಳಾಪಟ್ಟಿ', 'ಒಣ ಕಸ ಯಾವ ದಿನ ಸಂಗ್ರಹಿಸಲಾಗುತ್ತದೆ?'], ['♻️ ತಯಾರಿ', 'ಪ್ಲಾಸ್ಟಿಕ್ ಬಾಟಲ್‌ಗಳನ್ನು ಹೇಗೆ ತಯಾರಿಸುವುದು?']],
+        title: 'ತ್ಯಾಜ್ಯ ಸಹಾಯಕ',
+        status: 'ತ್ಯಾಜ್ಯ ಮಾರ್ಗದರ್ಶನ · ಕನ್ನಡ',
+        welcome: 'ನಮಸ್ಕಾರ! ತ್ಯಾಜ್ಯದ ವರ್ಗೀಕರಣ, ಸುರಕ್ಷಿತ ತಯಾರಿ, ಮರುಬಳಕೆ, ಗೊಬ್ಬರ ಮತ್ತು ಇಲ್ಲಿ ಲಭ್ಯವಿರುವ ಸಂಗ್ರಹಣಾ ಮಾಹಿತಿಯಲ್ಲಿ ಸಹಾಯ ಮಾಡುತ್ತೇನೆ. ಸಹಜವಾಗಿ ಪ್ರಶ್ನಿಸಿ; ಮಾಹಿತಿ ಸಾಕಾಗದಿದ್ದರೆ ಇನ್ನಷ್ಟು ವಿವರ ಕೇಳುತ್ತೇನೆ.',
       },
     };
     const lang = copy[this.currentLang] ? this.currentLang : 'en';
@@ -221,31 +202,8 @@ class EcoBotWidget {
     if (title) title.textContent = copy[lang].title;
     if (status) status.textContent = copy[lang].status;
 
-    const chipContainer = document.querySelector('.ecobot-chips');
-    if (chipContainer) {
-      chipContainer.innerHTML = copy[lang].chips
-        .map(([label, question]) => `<button class="ecobot-chip" data-q="${this.escapeHtml(question)}">${this.escapeHtml(label)}</button>`)
-        .join('');
-      chipContainer.querySelectorAll('.ecobot-chip').forEach(chip => {
-        chip.addEventListener('click', () => this.sendMessage(chip.getAttribute('data-q')));
-      });
-    }
-
     if (!messagesContainer || this.messages.length > 0) return;
-    this.addMessage(copy[lang].welcome, 'bot', lang === 'kn' ? 'ಕನ್ನಡ ತಜ್ಞ EcoBot' : (lang === 'hi' ? 'हिंदी विशेषज्ञ EcoBot' : 'Waste Expert EcoBot'));
-  }
-
-  renderFollowups(suggestions = []) {
-    const container = document.getElementById('ecobot-followups');
-    if (!container) return;
-    container.innerHTML = '';
-    (suggestions || []).slice(0, 3).forEach(text => {
-      const button = document.createElement('button');
-      button.className = 'ecobot-followup';
-      button.textContent = text;
-      button.addEventListener('click', () => this.sendMessage(text));
-      container.appendChild(button);
-    });
+    this.addMessage(copy[lang].welcome, 'bot', 'Waste Assistant');
   }
 
   escapeHtml(text) {
@@ -255,7 +213,18 @@ class EcoBotWidget {
       .replace(/>/g, '&gt;');
   }
 
-  addMessage(text, sender = 'bot', source = 'AI') {
+  providerLabel(provider) {
+    const labels = {
+      'rule-based': 'Built-in waste guide',
+      'filename-rule': 'Filename-based suggestion',
+      'ecobot-local': 'Built-in waste guide',
+      'ecobot-built-in': 'Built-in waste guide',
+      'ecobot-expert': 'Waste guidance',
+    };
+    return labels[provider] || 'Waste Assistant';
+  }
+
+  addMessage(text, sender = 'bot', source = 'Waste Assistant') {
     const container = document.getElementById('ecobot-messages');
     if (!container) return;
 
@@ -277,14 +246,23 @@ class EcoBotWidget {
 
     container.appendChild(msgEl);
     container.scrollTop = container.scrollHeight;
-    this.messages.push({ text, sender });
+    this.messages.push({ text, sender, source });
   }
 
   async sendMessage(userText) {
-    const priorHistory = this.messages.slice(-8).map((m) => ({
-      role: m.sender === 'user' ? 'user' : 'assistant',
-      text: m.text
-    }));
+    if (this.isSending) return;
+    this.isSending = true;
+    const sendButton = document.getElementById('ecobot-send');
+    if (sendButton) sendButton.disabled = true;
+    const form = document.getElementById('ecobot-form');
+    if (form) form.setAttribute('aria-busy', 'true');
+    const priorHistory = this.messages
+      .filter((m) => m.source !== 'Waste Assistant')
+      .slice(-8)
+      .map((m) => ({
+        role: m.sender === 'user' ? 'user' : 'assistant',
+        text: m.text
+      }));
     this.addMessage(userText, 'user');
 
     // Show typing indicator
@@ -293,14 +271,19 @@ class EcoBotWidget {
     const typingEl = document.createElement('div');
     typingEl.id = typingId;
     typingEl.className = 'ecobot-msg bot';
-    typingEl.innerHTML = `<div class="ecobot-bubble typing">${this.currentLang === 'kn' ? 'ತಜ್ಞರು ವಿಶ್ಲೇಷಿಸುತ್ತಿದ್ದಾರೆ' : (this.currentLang === 'hi' ? 'विशेषज्ञ विश्लेषण कर रहे हैं' : 'Expert analysis')}<span>.</span><span>.</span><span>.</span></div>`;
+    typingEl.setAttribute('role', 'status');
+    typingEl.innerHTML = `<div class="ecobot-bubble typing">${this.currentLang === 'kn' ? 'ಉತ್ತರ ಸಿದ್ಧಪಡಿಸಲಾಗುತ್ತಿದೆ' : (this.currentLang === 'hi' ? 'जवाब तैयार किया जा रहा है' : 'Preparing an answer')}<span>.</span><span>.</span><span>.</span></div>`;
     container.appendChild(typingEl);
     container.scrollTop = container.scrollHeight;
 
+    let requestTimeout;
+    this.abortController = new AbortController();
+    requestTimeout = window.setTimeout(() => this.abortController?.abort(), 95000);
     try {
       const response = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: this.abortController.signal,
         body: JSON.stringify({
           message: userText,
           language: this.currentLang,
@@ -309,25 +292,35 @@ class EcoBotWidget {
       });
 
       typingEl.remove();
+      clearTimeout(requestTimeout);
+      const data = await response.json().catch(() => ({}));
 
       if (response.ok) {
-        const data = await response.json();
-        this.addMessage(data.reply, 'bot', data.provider || 'EcoBot AI');
-        this.renderFollowups(data.suggestions || []);
+        if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('Empty assistant response');
+        this.addMessage(data.reply, 'bot', this.providerLabel(data.provider));
       } else {
-        this.addMessage(this.getLocalOfflineReply(userText), 'bot', 'EcoBot (Offline Engine)');
-        this.renderFollowups(this.currentLang === 'kn'
-          ? ['ಇದನ್ನು ಹೇಗೆ ಬೇರ್ಪಡಿಸುವುದು?', 'ಸಂಗ್ರಹಣೆ ದಿನ ಯಾವುದು?', 'ಸುರಕ್ಷಿತ ಪ್ಯಾಕಿಂಗ್?']
-          : (this.currentLang === 'hi' ? ['इसे अलग कैसे करें?', 'संग्रह का दिन?', 'सुरक्षित पैकिंग?'] : ['How should I separate it?', 'When is collection day?', 'How do I pack it safely?']));
+        this.showServiceError(typeof data.reply === 'string' ? data.reply : '');
       }
-    } catch (err) {
+    } catch (error) {
       typingEl.remove();
-      // True offline fallback when network is disconnected
-      this.addMessage(this.getLocalOfflineReply(userText), 'bot', 'EcoBot (Offline Expert Engine)');
-      this.renderFollowups(this.currentLang === 'kn'
-        ? ['ಇದನ್ನು ಹೇಗೆ ಬೇರ್ಪಡಿಸುವುದು?', 'ಸಂಗ್ರಹಣೆ ದಿನ ಯಾವುದು?', 'ಸುರಕ್ಷಿತ ಪ್ಯಾಕಿಂಗ್?']
-        : (this.currentLang === 'hi' ? ['इसे अलग कैसे करें?', 'संग्रह का दिन?', 'सुरक्षित पैकिंग?'] : ['How should I separate it?', 'When is collection day?', 'How do I pack it safely?']));
+      this.showServiceError('');
+    } finally {
+      clearTimeout(requestTimeout);
+      this.isSending = false;
+      this.abortController = null;
+      if (sendButton) sendButton.disabled = false;
+      if (form) form.removeAttribute('aria-busy');
+      if (this.isOpen) document.getElementById('ecobot-input').focus();
     }
+  }
+
+  showServiceError(message) {
+    const unavailable = this.currentLang === 'kn'
+      ? 'ಸಹಾಯಕವನ್ನು ತಲುಪಲಾಗಲಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ಸಂಪರ್ಕವನ್ನು ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
+      : (this.currentLang === 'hi'
+        ? 'सहायक से संपर्क नहीं हो सका। इंटरनेट कनेक्शन जांचकर फिर प्रयास करें।'
+        : 'The assistant could not be reached. Check your connection and try again.');
+    this.addMessage(message.trim() || unavailable, 'bot', 'Assistant unavailable');
   }
 
   classifyOffline(query) {
@@ -445,42 +438,6 @@ class EcoBotWidget {
     };
   }
 
-  // Client-side smart offline intelligence if server fetch fails completely
-  getLocalOfflineReply(query) {
-    const q = (query || '').toLowerCase().trim();
-    const lang = this.currentLang || 'en';
-
-    if (/\b(book\s+(a\s+)?(pickup|collection|slot|request)|request\s+(a\s+)?(pickup|collection)|how\s+to\s+request|cancel\s+request)\b/.test(q)) {
-      return "🚛 **How to Request Collection:** Open **Request Collection** (`/request`), select waste type and date, confirm your pickup location, and submit.";
-    }
-    if (/\b(how\s+to\s+(make\s+)?compost|composting\s+tips|make\s+compost)\b/.test(q)) {
-      return "🌱 **Composting Tips:** Layer kitchen fruit/vegetable scraps (green) with dry leaves or shredded paper (brown). Keep lightly moist and aerate weekly for rich compost in 4-6 weeks.";
-    }
-    if (/\b(offline|sync|buffer|upload)\b/.test(q)) {
-      return "⚡ **Offline Buffering:** When internet is disconnected, collection requests are safely stored in your device's local buffer and auto-upload the instant connectivity returns!";
-    }
-
-    const matched = this.classifyOffline(query);
-    const hasSpecificKeyword = matched.icon !== '🔎';
-
-    if (hasSpecificKeyword) {
-      const label = matched.matched.charAt(0).toUpperCase() + matched.matched.slice(1);
-      if (lang === 'hi') {
-        return `${matched.icon} **${label}** — **${matched.category}** के रूप में पहचाना गया।\n\n📌 **निपटान निर्देश:** ${matched.instructions}\n⏰ **संग्रह दिन:** ${matched.days}`;
-      }
-      if (lang === 'kn') {
-        return `${matched.icon} **${label}** — **${matched.category}** ಎಂದು ಗುರುತಿಸಲಾಗಿದೆ.\n\n📌 **ವಿಲೇವಾರಿ ಸೂಚನೆ:** ${matched.instructions}\n⏰ **ಸಂಗ್ರಹಣೆ ದಿನ:** ${matched.days}`;
-      }
-      return `${matched.icon} **${label}** — Identified as **${matched.category}**.\n\n📌 **Disposal Instructions:** ${matched.instructions}\n⏰ **Collection Window:** ${matched.days}`;
-    }
-
-    if (/\b(schedule|timing|when|time|day|days)\b/.test(q)) {
-      return "📅 **Weekly Collection Schedule:**\n• **Wet Waste (Green Bin):** Mon, Wed, Fri (7:00 AM - 9:00 AM)\n• **Dry Waste (Blue Bin):** Tue, Sat (9:00 AM - 11:00 AM)\n• **Hazardous & E-Waste:** Thursday (10:00 AM - 12:00 PM)";
-    }
-
-    const cleanName = (query || 'Item').trim();
-    return `${matched.icon} Smart Classification Guide for **"${cleanName}"**:\n\n• **Electrical / Battery / Chemical / Sharp** → ⚠️ Hazardous / E-Waste *(Thu, 10 AM - 12 PM)*\n• **Clean Plastic, Metal, Glass, Paper, Wood, Fabric** → ♻️ Dry Waste *(Tue & Sat, 9-11 AM)*\n• **Food or Plant Organic** → 🌱 Wet Waste *(Mon, Wed, Fri, 7-9 AM)*\n• **Soiled, Ceramic, Foam, or Sanitary** → 🗑️ Non-Recyclable\n\n📌 **Disposal Instructions:** ${matched.instructions}\n⏰ **Collection Window:** ${matched.days}`;
-  }
 }
 
 window.ecoBotWidget = new EcoBotWidget();
