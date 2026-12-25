@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Offline Resident Login | Waste Helper</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/static/css/modern-theme.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand-wrapper"><div class="brand-mark">♻</div><div><div class="brand-title">Waste Helper</div><div class="brand-subtitle">Offline Resident Login</div></div></div>
+  </header>
+  <main class="page-container">
+    <div class="auth-card">
+      <div class="auth-header">
+        <h2>Resident Offline Sign In</h2>
+        <p>Use your existing username and password.</p>
+      </div>
+      <div id="offline-login-status" class="status-pill offline" style="display:inline-flex;">Offline</div>
+      <div id="offline-login-error" class="error-alert" style="display:none;"></div>
+      <form id="offlineResidentLoginForm">
+        <div class="form-group"><label for="offline-username">Username</label><input type="text" id="offline-username" name="username" class="form-control" required autocomplete="username"></div>
+        <div class="form-group"><label for="offline-password">Password</label><input type="password" id="offline-password" name="password" class="form-control" required autocomplete="current-password"></div>
+        <button type="submit" class="btn-primary" style="width:100%;padding:13px;">Sign In Offline</button>
+      </form>
+    </div>
+  </main>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/offline-sync.js"></script>
+  <script>
+    document.getElementById('offlineResidentLoginForm').addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const errorBox = document.getElementById('offline-login-error');
+      const username = document.getElementById('offline-username').value;
+      const password = document.getElementById('offline-password').value;
+      const result = await window.offlineEngine.attemptOfflineLogin(username, password);
+      if (result.success) {
+        window.offlineEngine.renderOfflineDashboard(result.snapshot);
+      } else {
+        errorBox.style.display = 'block';
+        errorBox.textContent = '⚠️ ' + result.message;
+      }
+    });
+  </script>
+</body>
+</html>

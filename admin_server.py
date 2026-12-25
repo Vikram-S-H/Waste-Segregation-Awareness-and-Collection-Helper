@@ -40,7 +40,8 @@ def enforce_vscode_desktop_client():
     Only requests bearing the internal VS Code desktop token are permitted.
     """
     client_token = request.headers.get("X-Admin-Client-Token", "")
-    if not VSCODE_CLIENT_TOKEN or not hmac.compare_digest(client_token, VSCODE_CLIENT_TOKEN):
+    expected_token = os.environ.get("ADMIN_DESKTOP_CLIENT_TOKEN", VSCODE_CLIENT_TOKEN)
+    if not expected_token or not hmac.compare_digest(client_token, expected_token):
         log_security_event(
             "DESKTOP_SERVER_BROWSER_BLOCKED",
             "Anonymous",

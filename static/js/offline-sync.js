@@ -9,7 +9,82 @@ class OfflineSyncEngine {
     this.isOnline = navigator.onLine;
     this.isSyncing = false;
     this.csrfToken = '';
+    this.OFFLINE_AUTH_KEY = 'waste_helper_offline_auth_v1';
+    this.OFFLINE_VAULT_KEY = 'waste_helper_offline_vault_v2';
+    this.ENCRYPTED_BUFFER_KEY = 'waste_helper_encrypted_buffer_v2';
+    this.OFFLINE_SNAPSHOT_KEY = 'waste_helper_offline_snapshot_v2';
+    this.OFFLINE_EXPIRY_MS = 30 * 24 * 60 * 60 * 1000;
+    this.cryptoKey = null;
+    this.bufferCache = [];
     this.init();
+  }
+
+  bytesToBase64(bytes) {
+    let binary = '';
+    const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    view.forEach(byte => { binary += String.fromCharCode(byte); });
+    return btoa(binary);
+  }
+
+  base64ToBytes(value) {
+    const binary = atob(value);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
+
+  async deriveOfflineKey(password, salt) {
+    if (!window.crypto?.subtle) throw new Error('Secure browser cryptography is unavailable');
+    const encoder = new TextEncoder();
+    const passwordKey = await crypto.subtle.importKey('raw', encoder.encode(password), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' },
+      passwordKey,
+      { name: 'AES-GCM', length: 256 },
+      true,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  async offlineVerifier(key) {
+    const raw = await crypto.subtle.exportKey('raw', key);
+    return this.bytesToBase64(await crypto.subtle.digest('SHA-256', raw));
+  }
+
+  async encryptLocalPayload(key, payload) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const plaintext = new TextEncoder().encode(JSON.stringify(payload));
+    const cipherText = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+    return { iv: this.bytesToBase64(iv), cipherText: this.bytesToBase64(cipherText) };
+  }
+
+  async decryptLocalPayload(key, payload) {
+    if (!payload?.iv || !payload?.cipherText) return null;
+    const plaintext = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: this.base64ToBytes(payload.iv) },
+      key,
+      this.base64ToBytes(payload.cipherText)
+    );
+    return JSON.parse(new TextDecoder().decode(plaintext));
+  }
+
+  async loadEncryptedBuffer() {
+    this.bufferCache = [];
+    if (!this.cryptoKey) return;
+    try {
+      const payload = JSON.parse(localStorage.getItem(this.ENCRYPTED_BUFFER_KEY) || 'null');
+      if (!payload?.iv || !payload?.cipherText) return;
+      const plaintext = await crypto.subtle.decrypt(
+        { name: 'AES-GCM', iv: this.base64ToBytes(payload.iv) },
+        this.cryptoKey,
+        this.base64ToBytes(payload.cipherText)
+      );
+      const items = JSON.parse(new TextDecoder().decode(plaintext));
+      if (Array.isArray(items)) this.bufferCache = items;
+    } catch (e) {
+      this.bufferCache = [];
+      console.warn('[PWA] Encrypted offline buffer could not be decrypted');
+    }
   }
 
   init() {
@@ -41,6 +116,9 @@ class OfflineSyncEngine {
     // Initial check
     document.addEventListener('DOMContentLoaded', async () => {
       await this.resolveSessionState();
+      document.querySelectorAll('a[href="/user-logout"]').forEach((link) => {
+        link.addEventListener('click', () => this.clearOfflineAuth());
+      });
       this.renderStatusPill();
       this.updateStatusBadge();
       this.interceptRequestForms();
@@ -79,58 +157,72 @@ class OfflineSyncEngine {
         csrfToken = state.csrf_token || '';
       }
     } catch (e) {
-      userId = localStorage.getItem(this.ACTIVE_USER_KEY);
-      authenticated = Boolean(userId);
+      // No cached marker or password grants access by itself. It only indicates that offline login may exist.
+      this.currentUserId = null;
+      this.STORAGE_KEY = null;
+      this.csrfToken = '';
+      this.bufferCache = [];
     }
 
     if (!authenticated || !userId) {
       this.currentUserId = null;
       this.STORAGE_KEY = null;
       this.csrfToken = '';
-      try { localStorage.removeItem(this.ACTIVE_USER_KEY); } catch (e) {}
+      this.bufferCache = [];
+      if (!navigator.onLine && window.location.pathname === '/offline-dashboard') {
+        window.location.replace('/offline-login');
+      }
       return;
     }
 
     this.currentUserId = userId;
-    this.STORAGE_KEY = `${this.LEGACY_STORAGE_KEY}_${userId}`;
+    if (this.cryptoKey) {
+      this.STORAGE_KEY = this.ENCRYPTED_BUFFER_KEY;
+    } else {
+      this.STORAGE_KEY = null;
+    }
     this.csrfToken = csrfToken;
-    try { localStorage.setItem(this.ACTIVE_USER_KEY, userId); } catch (e) {}
 
+    // Remove legacy plaintext queue data immediately.
     try {
-      const legacy = localStorage.getItem(this.LEGACY_STORAGE_KEY);
-      if (legacy) {
-        const legacyItems = JSON.parse(legacy);
-        if (Array.isArray(legacyItems) && legacyItems.length) {
-          const existing = JSON.parse(localStorage.getItem(this.STORAGE_KEY) || '[]');
-          localStorage.setItem(this.STORAGE_KEY, JSON.stringify(existing.concat(legacyItems)));
-        }
-        localStorage.removeItem(this.LEGACY_STORAGE_KEY);
+      localStorage.removeItem(this.LEGACY_STORAGE_KEY);
+      for (const key of Object.keys(localStorage)) {
+        if (key.startsWith(`${this.LEGACY_STORAGE_KEY}_`)) localStorage.removeItem(key);
       }
     } catch (e) {}
   }
 
-  // Retrieve buffer from LocalStorage
+  // Retrieve the in-memory resident buffer; no plaintext queue is stored.
   getBuffer() {
-    if (!this.STORAGE_KEY) return [];
-
-    try {
-      const data = localStorage.getItem(this.STORAGE_KEY);
-      return data ? JSON.parse(data) : [];
-    } catch (e) {
-      return [];
-    }
+    return this.STORAGE_KEY ? this.bufferCache : [];
   }
 
-  // Save buffer to LocalStorage
-  saveBuffer(items) {
+  // Encrypt and save the resident buffer only while password-derived offline credentials are unlocked.
+  async saveBuffer(items) {
     if (!this.STORAGE_KEY) return;
+    this.bufferCache = Array.isArray(items) ? items : [];
 
     try {
-      localStorage.setItem(this.STORAGE_KEY, JSON.stringify(items));
+      if (!this.cryptoKey) return;
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const plaintext = new TextEncoder().encode(JSON.stringify(this.bufferCache));
+      const cipherText = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.cryptoKey, plaintext);
+      const payload = {
+        iv: this.bytesToBase64(iv),
+        cipherText: this.bytesToBase64(cipherText)
+      };
+      localStorage.setItem(this.ENCRYPTED_BUFFER_KEY, JSON.stringify(payload));
+      try {
+        const vault = JSON.parse(localStorage.getItem(this.OFFLINE_VAULT_KEY) || 'null');
+        if (vault) {
+          vault.queue = payload;
+          localStorage.setItem(this.OFFLINE_VAULT_KEY, JSON.stringify(vault));
+        }
+      } catch (e) {}
       this.updateStatusBadge();
       this.renderBufferedItemsOnDashboard();
     } catch (e) {
-      console.error('Storage full or error saving buffer:', e);
+      console.error('[PWA] Could not encrypt offline resident buffer:', e);
     }
   }
 
@@ -468,6 +560,128 @@ class OfflineSyncEngine {
       setTimeout(() => toast.remove(), 400);
     }, 4000);
   }
+
+  async provisionOfflineLogin(username, password) {
+    const vault = JSON.parse(localStorage.getItem(this.OFFLINE_VAULT_KEY) || 'null');
+    const response = await fetch('/api/offline-provision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        csrf_token: this.csrfToken || document.querySelector('[name="csrf_token"]')?.value || '',
+        username,
+        password
+      })
+    });
+    if (!response.ok) return false;
+    const data = await response.json();
+    if (!data.success) return false;
+
+    const key = await this.deriveOfflineKey(password, this.base64ToBytes(data.salt));
+    if (await this.offlineVerifier(key) !== data.verifier) return false;
+
+    const snapshotPayload = await this.encryptLocalPayload(key, data.snapshot);
+    const existingQueue = vault?.queue ? await this.decryptLocalPayload(key, vault.queue) : (this.bufferCache || []);
+    const queuePayload = await this.encryptLocalPayload(key, existingQueue || []);
+    const record = {
+      username: data.username,
+      userId: data.user_id,
+      salt: data.salt,
+      verifier: data.verifier,
+      expiresAt: data.expires_at,
+      snapshot: snapshotPayload,
+      queue: queuePayload
+    };
+    localStorage.setItem(this.OFFLINE_VAULT_KEY, JSON.stringify(record));
+    localStorage.setItem(this.OFFLINE_AUTH_KEY, JSON.stringify({ userId: data.user_id, username: data.username, expiresAt: data.expires_at }));
+    this.currentUserId = data.user_id;
+    this.cryptoKey = key;
+    this.STORAGE_KEY = this.ENCRYPTED_BUFFER_KEY;
+    this.bufferCache = vault?.queue || this.bufferCache || [];
+    await this.saveBuffer(this.bufferCache);
+    return true;
+  }
+
+  async attemptOfflineLogin(username, password) {
+    let vault;
+    try { vault = JSON.parse(localStorage.getItem(this.OFFLINE_VAULT_KEY) || 'null'); } catch (e) { vault = null; }
+    if (!vault) return { success: false, message: 'Offline login is not enabled on this device.' };
+    if (vault.expiresAt <= Date.now()) {
+      this.clearOfflineAuth();
+      return { success: false, message: 'Offline access has expired. Connect to the internet and log in.' };
+    }
+    if (String(username).trim().toLowerCase() !== String(vault.username).toLowerCase()) {
+      return { success: false, message: 'Use the resident account that was previously authenticated on this device.' };
+    }
+
+    try {
+      const key = await this.deriveOfflineKey(password, this.base64ToBytes(vault.salt));
+      if (await this.offlineVerifier(key) !== vault.verifier) {
+        return { success: false, message: 'Invalid username or password.' };
+      }
+      this.cryptoKey = key;
+      this.currentUserId = vault.userId;
+      this.STORAGE_KEY = this.ENCRYPTED_BUFFER_KEY;
+      this.bufferCache = await this.decryptLocalPayload(key, vault.queue) || [];
+      localStorage.setItem(this.OFFLINE_AUTH_KEY, JSON.stringify({ userId: vault.userId, username: vault.username, expiresAt: vault.expiresAt }));
+      return { success: true, snapshot: await this.decryptLocalPayload(key, vault.snapshot) };
+    } catch (e) {
+      return { success: false, message: 'Invalid username or password.' };
+    }
+  }
+
+  renderOfflineDashboard(snapshot) {
+    const resident = snapshot?.resident || {};
+    const requests = snapshot?.collection_requests || [];
+    const notifications = snapshot?.notifications || [];
+    document.body.innerHTML = `
+      <header class="app-header"><div class="brand-wrapper"><div class="brand-mark">♻</div><div><div class="brand-title">Waste Helper</div><div class="brand-subtitle">Offline Resident Dashboard</div></div></div></header>
+      <main class="page-container" style="max-width:900px;margin:24px auto;padding:16px;">
+        <section style="background:#fff;border:1px solid #dbe7df;border-radius:14px;padding:20px;">
+          <div class="status-pill offline" style="display:inline-flex;">Offline — authenticated resident</div>
+          <h1 style="margin-top:14px;">Welcome, ${this.escapeHtml(resident.name || resident.username || 'Resident')}</h1>
+          <p><strong>Username:</strong> ${this.escapeHtml(resident.username || '')}<br><strong>Address:</strong> ${this.escapeHtml(resident.address || '')}</p>
+          <h2>Collection Requests</h2>
+          ${requests.length ? requests.map((item) => `<div style="border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin:8px 0;"><strong>${this.escapeHtml(item.waste_type)}</strong> — ${this.escapeHtml(item.collection_date)} — ${this.escapeHtml(item.status)}<br>${this.escapeHtml(item.instructions || '')}</div>`).join('') : '<p>No cached collection requests.</p>'}
+          <h2>Notifications</h2>
+          ${notifications.length ? notifications.map((item) => `<div style="border-bottom:1px solid #e2e8f0;padding:8px 0;"><strong>${this.escapeHtml(item.title)}</strong><br>${this.escapeHtml(item.message)}</div>`).join('') : '<p>No cached notifications.</p>'}
+          <button type="button" id="offline-local-logout" class="btn-secondary" style="margin-top:16px;">Clear Offline Login</button>
+        </section>
+        <div id="offline-buffered-list"></div>
+      </main>`;
+    document.getElementById('offline-local-logout').addEventListener('click', () => {
+      this.clearOfflineAuth();
+      window.location.href = '/offline-login';
+    });
+    this.renderBufferedItemsOnDashboard();
+  }
+
+  clearOfflineAuth() {
+    [this.OFFLINE_AUTH_KEY, this.OFFLINE_VAULT_KEY, this.ENCRYPTED_BUFFER_KEY, this.OFFLINE_SNAPSHOT_KEY,
+     'waste_helper_active_user_v1', 'waste_helper_buffer_v1'].forEach((key) => {
+      try { localStorage.removeItem(key); } catch (e) {}
+    });
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith('waste_helper_')) {
+        try { localStorage.removeItem(key); } catch (e) {}
+      }
+    }
+    this.currentUserId = null;
+    this.cryptoKey = null;
+    this.STORAGE_KEY = null;
+    this.csrfToken = '';
+    this.bufferCache = [];
+    this.renderStatusPill();
+    this.updateStatusBadge();
+  }
 }
 
 window.offlineEngine = new OfflineSyncEngine();
+
+navigator.serviceWorker.addEventListener('message', (event) => {
+  if (event.data?.type === 'SYNC_STATUS') {
+    const { syncedCount, totalCount } = event.data;
+    const message = totalCount ? `🔄 Synced ${syncedCount} of ${totalCount} request(s).` : '✅ Sync complete!';
+    window.offlineEngine.showToast(message, 'success');
+    setTimeout(() => window.location.reload(), 1500);
+  }
+});

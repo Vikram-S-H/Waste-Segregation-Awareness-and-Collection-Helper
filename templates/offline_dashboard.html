@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Offline Resident Dashboard | Waste Helper</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/static/css/modern-theme.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand-wrapper"><div class="brand-mark">♻</div><div><div class="brand-title">Waste Helper</div><div class="brand-subtitle">Offline Resident Dashboard</div></div></div>
+  </header>
+  <main class="page-container" style="max-width:900px;margin:24px auto;padding:16px;">
+    <section style="background:#fff;border:1px solid #dbe7df;border-radius:14px;padding:20px;">
+      <h1 style="margin-top:0;">Offline dashboard</h1>
+      <div id="offline-auth-status" class="status-pill offline" style="display:inline-flex;">Offline status</div>
+      <p id="offline-auth-message">Checking secure offline access…</p>
+      <div id="offline-buffered-list"></div>
+      <button type="button" id="offline-local-logout" class="btn-secondary" style="margin-top:16px;">Clear Offline Login</button>
+    </section>
+  </main>
+  <script src="/static/js/i18n.js"></script>
+  <script src="/static/js/offline-sync.js"></script>
+  <script>
+    document.getElementById('offline-local-logout').addEventListener('click', function () {
+      if (window.offlineEngine) window.offlineEngine.clearOfflineAuth();
+      window.location.href = '/offline-login';
+    });
+  </script>
+</body>
+</html>

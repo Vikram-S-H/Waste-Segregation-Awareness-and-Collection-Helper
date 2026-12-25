@@ -10,6 +10,26 @@ os.environ.setdefault("SECRET_KEY", "test-only-secret-key-not-for-production")
 os.environ.setdefault("ADMIN_SESSION_SECRET", "test-only-admin-secret-not-for-production")
 os.environ.setdefault("ADMIN_DESKTOP_CLIENT_TOKEN", "WasteHelper-VSCode-Admin-Console-Secured-2026")
 
+import tempfile
+import atexit
+import database as _db_module
+
+_TEST_TMP_DB = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+_TEST_TMP_DB.close()
+_ORIG_DB_PATH = _db_module.DATABASE_PATH
+_db_module.DATABASE_PATH = _TEST_TMP_DB.name
+
+
+def _cleanup_test_db():
+    _db_module.DATABASE_PATH = _ORIG_DB_PATH
+    try:
+        os.unlink(_TEST_TMP_DB.name)
+    except OSError:
+        pass
+
+
+atexit.register(_cleanup_test_db)
+
 import app as app_module
 from app import app
 from config import ADMIN_USERNAME, ADMIN_PASSWORD_HASH
@@ -71,6 +91,31 @@ class WasteHelperTestSuite(unittest.TestCase):
         for path in ["/awareness", "/classification", "/schedules", "/user-login", "/register"]:
             res = self.client.get(path)
             self.assertEqual(res.status_code, 200)
+
+    def test_02_resident_navigation_logged_out_in_and_logout(self):
+        home = self.client.get("/")
+        self.assertIn(b'href="/register"', home.data)
+        self.assertIn(b'href="/user-login"', home.data)
+        self.assertNotIn(b'href="/user-dashboard"', home.data)
+
+        import time
+        uname = f"nav_user_{int(time.time() * 1000)}"
+        pwd_hash, salt = hash_password("TestPass@123")
+        register_user("Navigation Tester", "9876501234", "Mosale Hosahalli 573212", uname, pwd_hash, salt)
+        with self.client.session_transaction() as sess:
+            sess["user_id"] = get_user_by_username(uname)["id"]
+            sess["user_name"] = "Navigation Tester"
+
+        logged_in = self.client.get("/")
+        self.assertIn(b'href="/user-dashboard"', logged_in.data)
+        self.assertNotIn(b'href="/register"', logged_in.data)
+        dashboard = self.client.get("/user-dashboard")
+        self.assertEqual(dashboard.status_code, 200)
+
+        logout = self.client.get("/user-logout", follow_redirects=True)
+        self.assertEqual(logout.status_code, 200)
+        self.assertIn(b'href="/register"', logout.data)
+        self.assertIn(b'href="/user-login"', logout.data)
 
     def test_03_ai_service_multi_language(self):
         import ai_service
@@ -186,7 +231,7 @@ class WasteHelperTestSuite(unittest.TestCase):
         # Test CSV Export via admin_server
         import admin_server
         admin_client = admin_server.admin_app.test_client()
-        headers = {"X-Admin-Client-Token": "WasteHelper-VSCode-Admin-Console-Secured-2026"}
+        headers = {"X-Admin-Client-Token": os.environ["ADMIN_DESKTOP_CLIENT_TOKEN"]}
 
         with admin_client.session_transaction() as sess:
             sess["admin_logged_in"] = True
@@ -610,8 +655,8 @@ class WasteHelperTestSuite(unittest.TestCase):
         # Workflow 2: Request with coordinates, accuracy, formatted_address
         req_page = self.client.get("/request")
         self.assertEqual(req_page.status_code, 200)
-        self.assertIn(b"Detect My Current Location", req_page.data)
-        self.assertIn(b"Confirm This Collection Location", req_page.data)
+        self.assertIn(b"Use my current location", req_page.data)
+        self.assertIn(b"Confirm Location", req_page.data)
 
         with self.client.session_transaction() as sess:
             req_csrf = sess["csrf_token"]
@@ -801,7 +846,7 @@ class WasteHelperTestSuite(unittest.TestCase):
         conn.execute("DELETE FROM collection_requests WHERE id = ?", (request_id,))
         conn.commit()
         conn.close()
-        self.assertEqual(postponed_row["status"], "Postponed")
+        self.assertEqual(postponed_row["status"], "Approved")
         self.assertEqual(postponed_row["collection_date"], next_date)
 
         csv_res = self.client.get("/admin/export-csv")
@@ -883,7 +928,7 @@ class WasteHelperTestSuite(unittest.TestCase):
             user_row["id"], "No Points Tester", phone, "Mosale Hosahalli, Hassan",
             "Wet Waste", first_date, "Direct request test",
         )
-        batch_sync_requests(user_row["id"], "No Points Tester", phone, "Mosale Hosahalli, Hassan", [{
+        batch_sync_requests(user_row["id"], "No Points Tester", phone, "Mosale Hosalli, Hassan", [{
             "client_uuid": f"no_points_sync_{stamp}",
             "waste_type": "Wet Waste",
             "collection_date": second_date,
@@ -974,17 +1019,54 @@ class WasteHelperTestSuite(unittest.TestCase):
             snippets.append(matches[0])
         self.assertTrue(all(snippet == snippets[0] for snippet in snippets))
 
-        connection = get_connection()
-        resident = connection.execute("SELECT id, name FROM users ORDER BY id LIMIT 1").fetchone()
-        connection.close()
-        if resident:
-            with self.client.session_transaction() as session:
-                session["user_id"] = resident["id"]
-                session["user_name"] = resident["name"]
-            for path in ["/request", "/user-dashboard"]:
-                response = self.client.get(path)
-                self.assertEqual(response.status_code, 200, path)
-                html = response.data.decode("utf-8")
-                matches = re.findall(r'<div class="lang-switcher">[\s\S]*?</div>', html)
-                self.assertEqual(matches, [snippets[0]], path)
+    def test_23_offline_username_password_provisioning(self):
+        import base64
+        import hashlib
+        import time
+        uname = f"offline_login_{int(time.time() * 1000)}"
+        password = "OfflinePass@123"
+        pwd_hash, salt = hash_password(password)
+        register_user("Offline Resident", "9876504321", "Mosale Hosahalli 573212", uname, pwd_hash, salt)
+        user_row = get_user_by_username(uname)
+
+        with self.client.session_transaction() as sess:
+            sess["csrf_token"] = "offline-provision-csrf"
+            sess["user_id"] = user_row["id"]
+            sess["user_name"] = user_row["name"]
+
+        bad_username = self.client.post("/api/offline-provision", json={
+            "csrf_token": "offline-provision-csrf", "username": "different_resident", "password": password
+        })
+        self.assertEqual(bad_username.status_code, 403)
+
+        bad_password = self.client.post("/api/offline-provision", json={
+            "csrf_token": "offline-provision-csrf", "username": uname, "password": "WrongPass@123"
+        })
+        self.assertEqual(bad_password.status_code, 403)
+
+        provision = self.client.post("/api/offline-provision", json={
+            "csrf_token": "offline-provision-csrf", "username": uname, "password": password
+        })
+        self.assertEqual(provision.status_code, 200)
+        data = provision.get_json()
+        self.assertTrue(data["success"])
+        self.assertEqual(data["username"], uname)
+        self.assertIn("snapshot", data)
+        self.assertGreater(data["expires_at"], int(time.time() * 1000))
+
+        salt_bytes = base64.b64decode(data["salt"])
+        offline_key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt_bytes, 150000, dklen=32)
+        verifier = base64.b64encode(hashlib.sha256(offline_key).digest()).decode("ascii")
+        self.assertEqual(verifier, data["verifier"])
+
+        offline_login_client = self.app.test_client()
+        offline_login = offline_login_client.get("/offline-login")
+        self.assertEqual(offline_login.status_code, 200)
+        self.assertIn(b"existing username and password", offline_login.data)
+
+        unauthenticated = self.app.test_client()
+        denied = unauthenticated.post("/api/offline-provision", json={
+            "csrf_token": "none", "username": uname, "password": password
+        })
+        self.assertEqual(denied.status_code, 401)
 

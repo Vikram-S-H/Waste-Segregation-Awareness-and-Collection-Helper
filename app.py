@@ -7,9 +7,10 @@ import hmac
 import hashlib
 import secrets
 import sqlite3
+import base64
 import tempfile
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 from flask import (
     Flask, render_template, request, redirect, url_for,
     session, jsonify, Response, flash
@@ -43,6 +44,9 @@ from database import (
     log_security_event,
     cancel_user_request,
     auto_postpone_unapproved_requests,
+    auto_complete_approved_requests,
+    get_bulk_postpone_preview,
+    bulk_postpone_requests,
     get_user_notifications,
     mark_notifications_read,
     get_default_scheduled_time,
@@ -95,6 +99,24 @@ app.config["PERMANENT_SESSION_LIFETIME"] = 3600
 init_all_tables()
 
 
+IST_TZ = timezone(timedelta(hours=5, minutes=30), name="IST")
+
+
+@app.template_filter("ist_time")
+def format_ist_time(value):
+    """Convert a UTC SQLite timestamp string (YYYY-MM-DD HH:MM:SS) to IST display string."""
+    if not value:
+        return ""
+    text = str(value).strip()
+    try:
+        dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return text
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(IST_TZ).strftime("%d %b %Y, %I:%M %p IST")
+
+
 # Context Processor to supply global security & session data to templates
 @app.context_processor
 def inject_global_template_vars():
@@ -118,6 +140,18 @@ def user_required(f):
 
 
 # PWA & Service Worker routes
+@app.route("/offline-dashboard")
+def offline_resident_dashboard():
+    return render_template("offline_dashboard.html")
+
+
+@app.route("/offline-login", methods=["GET"])
+def offline_resident_login():
+    if session.get("user_id"):
+        return redirect(url_for("user_dashboard"))
+    return render_template("offline_login.html")
+
+
 @app.route("/manifest.json")
 def serve_manifest():
     path = os.path.join(app.static_folder, "manifest.json")
@@ -535,6 +569,7 @@ def user_login():
 @user_required
 def user_dashboard():
     auto_postpone_unapproved_requests(user_id=session["user_id"])
+    auto_complete_approved_requests()
 
     connection = get_connection()
     cursor = connection.cursor()
@@ -993,6 +1028,57 @@ def api_session_state():
     })
 
 
+@app.route("/api/offline-provision", methods=["POST"])
+def api_offline_provision():
+    """Create device-local offline credentials after a successful online login."""
+    user_id = session.get("user_id")
+    if not user_id:
+        return jsonify({"success": False, "message": "Online login required."}), 401
+
+    payload = request.get_json(silent=True) or {}
+    csrf_token = payload.get("csrf_token")
+    if not validate_csrf_token(csrf_token):
+        return jsonify({"success": False, "message": "Security validation failed."}), 403
+
+    username = str(payload.get("username") or "").strip().lower()
+    password = str(payload.get("password") or "")
+    user = get_user_by_id(user_id)
+    if not user or str(user["username"]).lower() != username:
+        return jsonify({"success": False, "message": "Offline credentials do not match the signed-in resident."}), 403
+    if not verify_password(user["password"], password, user["salt"]):
+        return jsonify({"success": False, "message": "Invalid resident credentials."}), 403
+
+    salt = os.urandom(16)
+    offline_key = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, 150000, dklen=32)
+    verifier = base64.b64encode(hashlib.sha256(offline_key).digest()).decode("ascii")
+
+    connection = get_connection()
+    cursor = connection.cursor()
+    cursor.execute("SELECT * FROM collection_requests WHERE user_id = ? ORDER BY created_at DESC", (user_id,))
+    collection_requests = [dict(row) for row in cursor.fetchall()]
+    connection.close()
+
+    snapshot = {
+        "resident": {
+            "id": user["id"], "name": user["name"], "username": user["username"],
+            "phone": user["phone"], "address": user["address"]
+        },
+        "collection_requests": collection_requests,
+        "notifications": get_user_notifications(user_id, limit=20)
+    }
+
+    expires_at = int((datetime.now() + timedelta(days=30)).timestamp() * 1000)
+    return jsonify({
+        "success": True,
+        "username": user["username"],
+        "user_id": str(user_id),
+        "salt": base64.b64encode(salt).decode("ascii"),
+        "verifier": verifier,
+        "expires_at": expires_at,
+        "snapshot": snapshot
+    })
+
+
 # API: Resident Notifications & Auto-Postpone Check
 @app.route("/api/notifications", methods=["GET"])
 def api_notifications():
@@ -1001,6 +1087,7 @@ def api_notifications():
         return jsonify({"success": False, "authenticated": False, "notifications": [], "unread_count": 0}), 401
 
     postponed = auto_postpone_unapproved_requests(user_id=user_id)
+    auto_complete_approved_requests()
     notifications = get_user_notifications(user_id, limit=25)
     unread_count = sum(1 for n in notifications if not n["is_read"])
 
@@ -1155,6 +1242,7 @@ def portal_admin_login():
 @admin_required
 def portal_admin_dashboard():
     auto_postpone_unapproved_requests()
+    auto_complete_approved_requests()
     today = date.today().isoformat()
     connection = get_connection()
     cursor = connection.cursor()
@@ -1317,6 +1405,35 @@ def portal_admin_change_password():
     generate_csrf_token()
     log_security_event("PORTAL_ADMIN_PASSWORD_CHANGED", ADMIN_USERNAME, request.remote_addr, "Administrator password changed via browser portal")
     flash("Administrator password changed successfully.", "success")
+    return redirect(url_for("portal_admin_dashboard"))
+
+
+@app.route("/portal-admin/bulk-postpone-preview", methods=["GET"])
+@admin_required
+def portal_admin_bulk_postpone_preview():
+    target_date = request.args.get("date", "").strip()
+    items, error = get_bulk_postpone_preview(target_date)
+    if error:
+        return jsonify({"ok": False, "error": error, "count": 0, "items": []}), 400
+    return jsonify({"ok": True, "count": len(items), "items": items})
+
+
+@app.route("/portal-admin/bulk-postpone", methods=["POST"])
+@admin_required
+def portal_admin_bulk_postpone():
+    if not validate_csrf_token(request.form.get("csrf_token")):
+        return "Security validation failed. Please refresh.", 400
+    target_date = request.form.get("target_date", "").strip()
+    reason = request.form.get("reason", "").strip()
+    if len(reason) > 250:
+        flash("Postponement reason must be 250 characters or fewer.", "warning")
+        return redirect(url_for("portal_admin_dashboard"))
+    admin_user = session.get("admin_username", ADMIN_USERNAME)
+    result, error = bulk_postpone_requests(target_date, reason=reason, admin_username=admin_user)
+    if error:
+        flash(error, "warning")
+        return redirect(url_for("portal_admin_dashboard"))
+    flash(f"Bulk postponed {result['count']} request(s) from {target_date} to each waste type's next valid collection day.", "success")
     return redirect(url_for("portal_admin_dashboard"))
 
 

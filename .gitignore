@@ -11,4 +11,3 @@ __pycache__/
 
 .admin_desktop.token
 database/*.db
-mini-project/

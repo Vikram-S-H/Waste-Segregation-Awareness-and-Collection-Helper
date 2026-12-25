@@ -581,484 +581,189 @@ def verify_email_otp_challenge(challenge_id):
 def consume_email_otp_challenge(challenge_id):
     connection = get_connection()
     cursor = connection.cursor()
-    cursor.execute("UPDATE email_otp_challenges SET consumed_at = CURRENT_TIMESTAMP WHERE id = ? AND consumed_at IS NULL",
-                   (challenge_id,))
+    cursor.execute("""UPDATE email_otp_challenges
+                   SET consumed_at = CURRENT_TIMESTAMP
+                   WHERE id = ? AND consumed_at IS NULL""",
+                  (challenge_id,))
     consumed = cursor.rowcount > 0
     connection.commit()
     connection.close()
     return consumed
 
 
-def delete_email_otp_challenge(challenge_id):
+# Project database APIs
+COLLECTOR_AREA_NAME = "Mosale Hosahalli"
+
+
+def collector_area_sql_clause(alias=""):
+    prefix = f"{alias}." if alias else ""
+    clause = f"({prefix}address LIKE '%Mosale%' OR {prefix}address LIKE '%MH Halli%' OR {prefix}address LIKE '%573212%')"
+    return clause, []
+
+
+def is_in_collector_area(address, *locations):
+    text = " ".join(str(v or "") for v in (address,) + locations).lower()
+    return "mosale" in text or "573212" in text or "mh halli" in text
+
+
+def verify_address_in_mh_halli(address):
+    return (is_in_collector_area(address), None if is_in_collector_area(address) else "Service is restricted to Mosale Hosahalli (573212).")
+
+
+def get_user_by_name(name):
     connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("DELETE FROM email_otp_challenges WHERE id = ?", (challenge_id,))
-    connection.commit()
+    row = connection.execute("SELECT * FROM users WHERE name = ?", (name,)).fetchone()
     connection.close()
-
-
-def add_user_feedback(user_id, category, subject, message):
-    connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("""
-        INSERT INTO user_feedback (user_id, category, subject, message)
-        VALUES (?, ?, ?, ?)
-    """, (user_id, category, subject, message))
-    feedback_id = cursor.lastrowid
-    connection.commit()
-    connection.close()
-    return feedback_id
-
-
-def get_user_feedback(user_id):
-    connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("SELECT * FROM user_feedback WHERE user_id = ? ORDER BY created_at DESC, id DESC", (user_id,))
-    rows = [dict(row) for row in cursor.fetchall()]
-    connection.close()
-    return rows
-
-
-def get_all_feedback():
-    connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("""
-        SELECT f.*, u.name AS user_name, u.username, u.email, u.phone
-        FROM user_feedback f JOIN users u ON u.id = f.user_id
-        ORDER BY f.created_at DESC, f.id DESC
-    """)
-    rows = [dict(row) for row in cursor.fetchall()]
-    connection.close()
-    return rows
-
-
-def mark_feedback_viewed(feedback_id):
-    connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute(
-        "UPDATE user_feedback SET viewed_at = CURRENT_TIMESTAMP WHERE id = ? AND viewed_at IS NULL",
-        (feedback_id,),
-    )
-    changed = cursor.rowcount == 1
-    cursor.execute("SELECT * FROM user_feedback WHERE id = ?", (feedback_id,))
-    row = cursor.fetchone()
-    connection.commit()
-    connection.close()
-    return row, changed
-
-
-def save_feedback_response(feedback_id, response_text):
-    connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("""
-        UPDATE user_feedback SET admin_response = ?, responded_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-    """, (response_text, feedback_id))
-    updated = cursor.rowcount > 0
-    cursor.execute("SELECT * FROM user_feedback WHERE id = ?", (feedback_id,))
-    row = cursor.fetchone()
-    connection.commit()
-    connection.close()
-    return row if updated else None
+    return row
 
 
 def update_user_contact_details(user_id, phone, address):
-    """Updates a resident's phone and address unless the phone belongs to another account."""
     connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("""
-        UPDATE users
-        SET phone = ?,
-            address = ?,
-            phone_verified = CASE WHEN phone != ? THEN 0 ELSE phone_verified END
-        WHERE id = ?
-          AND NOT EXISTS (
-              SELECT 1 FROM users AS existing
-              WHERE existing.phone = ? AND existing.id != ?
-          )
-    """, (phone, address, phone, user_id, phone, user_id))
+    cursor = connection.execute("UPDATE users SET phone = ?, address = ? WHERE id = ?", (phone, address, user_id))
     updated = cursor.rowcount > 0
     connection.commit()
     connection.close()
     return updated
 
 
-def record_login_failure(username, max_attempts=5, lockout_minutes=5):
-    """Tracks failed login attempts and applies account lockout (Brute-force protection)."""
-    norm_username = normalize_username(username)
+def delete_email_otp_challenge(challenge_id):
     connection = get_connection()
-    cursor = connection.cursor()
+    connection.execute("DELETE FROM email_otp_challenges WHERE id = ?", (challenge_id,))
+    connection.commit()
+    connection.close()
 
-    cursor.execute("SELECT failed_attempts FROM users WHERE username = ? COLLATE NOCASE", (norm_username,))
-    row = cursor.fetchone()
+
+def record_login_failure(username, max_attempts=5, lockout_minutes=5):
+    connection = get_connection()
+    row = connection.execute("SELECT failed_attempts FROM users WHERE username = ? COLLATE NOCASE", (normalize_username(username),)).fetchone()
     if row:
-        attempts = (row["failed_attempts"] or 0) + 1
-        locked_until = None
-        if attempts >= max_attempts:
-            locked_until = (datetime.now() + timedelta(minutes=lockout_minutes)).isoformat()
-        
-        cursor.execute("""
-            UPDATE users
-            SET failed_attempts = ?, locked_until = ?
-            WHERE username = ? COLLATE NOCASE
-        """, (attempts, locked_until, norm_username))
+        attempts = int(row["failed_attempts"] or 0) + 1
+        locked_until = (datetime.now() + timedelta(minutes=lockout_minutes)).isoformat() if attempts >= max_attempts else None
+        connection.execute("UPDATE users SET failed_attempts = ?, locked_until = ? WHERE username = ? COLLATE NOCASE",
+                           (attempts, locked_until, normalize_username(username)))
         connection.commit()
-
     connection.close()
 
 
 def reset_login_failures(username):
-    """Resets failed attempt counters and updates last_login upon successful authentication."""
-    norm_username = normalize_username(username)
     connection = get_connection()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        UPDATE users
-        SET failed_attempts = 0, locked_until = NULL, last_login = ?
-        WHERE username = ? COLLATE NOCASE
-    """, (datetime.now().isoformat(), norm_username))
-
+    connection.execute("UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE username = ? COLLATE NOCASE", (normalize_username(username),))
     connection.commit()
     connection.close()
 
 
 def is_account_locked(username):
-    """Checks whether the user account is currently under lockout."""
-    norm_username = normalize_username(username)
     connection = get_connection()
-    cursor = connection.cursor()
-
-    cursor.execute("SELECT locked_until FROM users WHERE username = ? COLLATE NOCASE", (norm_username,))
-    row = cursor.fetchone()
+    row = connection.execute("SELECT failed_attempts, locked_until FROM users WHERE username = ? COLLATE NOCASE", (normalize_username(username),)).fetchone()
     connection.close()
-
-    if row and row["locked_until"]:
-        try:
-            lock_time = datetime.fromisoformat(row["locked_until"])
-            if datetime.now() < lock_time:
-                remaining = int((lock_time - datetime.now()).total_seconds())
-                return True, remaining
-        except Exception:
-            pass
-
-    return False, 0
-
-
-def is_admin_ip_locked(ip_address):
-    """Checks the browser-admin lockout associated with the request IP address."""
-    ip_address = str(ip_address or "unknown")[:64]
-    connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("SELECT locked_until FROM admin_login_attempts WHERE ip_address = ?", (ip_address,))
-    row = cursor.fetchone()
-    connection.close()
-
-    if row and row["locked_until"]:
-        try:
-            lock_time = datetime.fromisoformat(row["locked_until"])
-            if datetime.now() < lock_time:
-                return True, max(1, int((lock_time - datetime.now()).total_seconds()))
-        except (TypeError, ValueError):
-            pass
-    return False, 0
+    if not row:
+        return False, 0
+    locked_until = row["locked_until"]
+    if not locked_until:
+        return False, 0
+    try:
+        remaining = int((datetime.fromisoformat(locked_until) - datetime.now()).total_seconds())
+    except Exception:
+        remaining = 0
+    return remaining > 0, max(0, remaining)
 
 
 def record_admin_login_failure(ip_address, max_attempts=5, lockout_minutes=5):
-    """Records an admin login failure and locks that source IP after repeated attempts."""
-    ip_address = str(ip_address or "unknown")[:64]
-    now = datetime.now()
     connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("BEGIN IMMEDIATE")
-    cursor.execute(
-        "SELECT failed_attempts, locked_until FROM admin_login_attempts WHERE ip_address = ?",
-        (ip_address,),
-    )
-    row = cursor.fetchone()
-
-    attempts = row["failed_attempts"] if row else 0
-    if row and row["locked_until"]:
-        try:
-            if datetime.fromisoformat(row["locked_until"]) <= now:
-                attempts = 0
-        except (TypeError, ValueError):
-            attempts = 0
-
-    attempts += 1
-    locked_until = (now + timedelta(minutes=lockout_minutes)).isoformat() if attempts >= max_attempts else None
-    cursor.execute("""
+    row = connection.execute("SELECT failed_attempts FROM admin_login_attempts WHERE ip_address = ?", (ip_address,)).fetchone()
+    attempts = int(row["failed_attempts"] or 0) + 1 if row else 1
+    locked_until = (datetime.now() + timedelta(minutes=5)).isoformat() if attempts >= 5 else None
+    connection.execute("""
         INSERT INTO admin_login_attempts (ip_address, failed_attempts, locked_until, updated_at)
-        VALUES (?, ?, ?, ?)
-        ON CONFLICT(ip_address) DO UPDATE SET
-            failed_attempts = excluded.failed_attempts,
-            locked_until = excluded.locked_until,
-            updated_at = excluded.updated_at
-    """, (ip_address, attempts, locked_until, now.isoformat()))
-    # Keep stale one-off addresses from growing this table indefinitely.
-    cursor.execute("DELETE FROM admin_login_attempts WHERE updated_at < ?", ((now - timedelta(days=30)).isoformat(),))
+        VALUES (?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(ip_address) DO UPDATE SET failed_attempts = ?, locked_until = ?, updated_at = CURRENT_TIMESTAMP
+    """, (ip_address, attempts, locked_until, attempts, locked_until))
     connection.commit()
     connection.close()
+
+
+def is_admin_ip_locked(ip_address):
+    connection = get_connection()
+    row = connection.execute("SELECT locked_until FROM admin_login_attempts WHERE ip_address = ?", (ip_address,)).fetchone()
+    connection.close()
+    if not row or not row["locked_until"]:
+        return False, 0
+    try:
+        remaining = int((datetime.fromisoformat(row["locked_until"]) - datetime.now()).total_seconds())
+    except Exception:
+        remaining = 0
+    return remaining > 0, max(0, remaining)
 
 
 def reset_admin_login_failures(ip_address):
-    """Clears a successful browser-admin login's IP-based failure counter."""
-    ip_address = str(ip_address or "unknown")[:64]
     connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("DELETE FROM admin_login_attempts WHERE ip_address = ?", (ip_address,))
+    connection.execute("UPDATE admin_login_attempts SET failed_attempts = 0, locked_until = NULL WHERE ip_address = ?", (ip_address,))
     connection.commit()
     connection.close()
 
 
-def log_security_event(event_type, username, ip_address, details=""):
+def log_security_event(event_type, username=None, ip_address=None, details=None):
     connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("""
-        INSERT INTO security_logs (event_type, username, ip_address, details)
-        VALUES (?, ?, ?, ?)
-    """, (event_type, username, ip_address, details))
+    connection.execute("INSERT INTO security_logs (event_type, username, ip_address, details) VALUES (?, ?, ?, ?)",
+                       (event_type, username, ip_address, details))
     connection.commit()
     connection.close()
 
 
-def normalize_location_fields(latitude=None, longitude=None, location_label=None,
-                              location_source=None, maps_url=None, fallback_address=None):
-    """Validates and normalizes GPS/Map coordinate fields and builds a Google Maps link."""
-    lat_val = None
-    lng_val = None
-    try:
-        if latitude not in (None, "") and longitude not in (None, ""):
-            lat_f = float(latitude)
-            lng_f = float(longitude)
-            if -90.0 <= lat_f <= 90.0 and -180.0 <= lng_f <= 180.0:
-                lat_val = round(lat_f, 6)
-                lng_val = round(lng_f, 6)
-    except (TypeError, ValueError):
-        lat_val = None
-        lng_val = None
-
-    clean_label = (location_label or "").strip() or (fallback_address or "").strip() or None
-    clean_source = (location_source or "").strip() or ("gps" if lat_val is not None else "registered_address")
-
-    clean_url = (maps_url or "").strip()
-    if not clean_url and lat_val is not None and lng_val is not None:
-        clean_url = f"https://www.google.com/maps?q={lat_val:.6f},{lng_val:.6f}"
-    elif clean_url and not clean_url.startswith(("https://", "http://")):
-        clean_url = ""
-
-    return lat_val, lng_val, clean_label, clean_source, (clean_url or None)
-
-
-def normalize_location_accuracy(location_accuracy=None):
-    """Validates and normalizes GPS accuracy in metres."""
-    if location_accuracy in (None, ""):
-        return None
-    try:
-        acc = float(location_accuracy)
-        if acc >= 0:
-            return round(acc, 2)
-    except (TypeError, ValueError):
-        pass
-    return None
-
-
-def save_request(user_id, name, phone, address, waste_type,
-                 collection_date, instructions, client_uuid=None, sync_source='direct',
-                 latitude=None, longitude=None, location_label=None,
-                 location_source=None, maps_url=None, scheduled_time=None,
-                 location_accuracy=None, formatted_address=None):
-    clean_formatted = (formatted_address or "").strip() or None
-    lat_val, lng_val, clean_label, clean_source, clean_url = normalize_location_fields(
-        latitude=latitude,
-        longitude=longitude,
-        location_label=location_label or clean_formatted,
-        location_source=location_source,
-        maps_url=maps_url,
-        fallback_address=address
-    )
-    if not clean_formatted and clean_label:
-        clean_formatted = clean_label
-    acc_val = normalize_location_accuracy(location_accuracy)
-    clean_time = (scheduled_time or "").strip() or get_default_scheduled_time(waste_type)
-
+def save_request(user_id, name, phone, address, waste_type, collection_date, instructions="",
+                 scheduled_time=None, latitude=None, longitude=None, location_accuracy=None,
+                 formatted_address=None, location_label=None, location_source="registered_address",
+                 maps_url=None, client_uuid=None, sync_source="direct"):
     connection = get_connection()
-    cursor = connection.cursor()
-
-    if client_uuid:
-        cursor.execute("SELECT id FROM collection_requests WHERE client_uuid = ?", (client_uuid,))
-        existing = cursor.fetchone()
-        if existing:
-            connection.close()
-            return existing["id"]
-
-    cursor.execute("""
+    cursor = connection.execute("""
         INSERT INTO collection_requests
-        (user_id, name, phone, address, waste_type,
-         collection_date, instructions, client_uuid, sync_source,
-         latitude, longitude, location_accuracy, formatted_address,
-         location_label, location_source, maps_url,
-         scheduled_time, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-    """, (
-        user_id,
-        name,
-        phone,
-        address,
-        waste_type,
-        collection_date,
-        instructions,
-        client_uuid,
-        sync_source,
-        lat_val,
-        lng_val,
-        acc_val,
-        clean_formatted,
-        clean_label,
-        clean_source,
-        clean_url,
-        clean_time
-    ))
-
+        (user_id, name, phone, address, waste_type, collection_date, instructions, status,
+         scheduled_time, latitude, longitude, location_accuracy, formatted_address, location_label,
+         location_source, maps_url, client_uuid, sync_source)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'Pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    """, (user_id, name, phone, address, waste_type, collection_date, instructions,
+          scheduled_time or get_default_scheduled_time(waste_type), latitude, longitude, location_accuracy,
+          formatted_address, location_label, location_source, maps_url, client_uuid, sync_source))
+    request_id = cursor.lastrowid
     connection.commit()
-    req_id = cursor.lastrowid
     connection.close()
+    return request_id
 
-    return req_id
 
-
-def batch_sync_requests(user_id, user_name, user_phone, user_address, requests_payload):
-    """
-    Saves an offline buffer queue of requests synced when device reconnected.
-    Deduplicates against client_uuid to avoid double submission.
-    """
-    connection = get_connection()
-    cursor = connection.cursor()
-
-    synced_items = []
-    skipped_items = []
-
-    for item in requests_payload:
-        client_uuid = item.get("client_uuid")
-        waste_type = item.get("waste_type")
-        collection_date = item.get("collection_date")
-        instructions = item.get("instructions", "")
-
-        allowed_days = {
-            "Wet Waste": [0, 2, 4],
-            "Dry Waste": [1, 5],
-            "Hazardous Waste": [3]
-        }
-        invalid_item = waste_type not in allowed_days
-        try:
-            parsed_date = date.fromisoformat(collection_date)
-            invalid_item = invalid_item or parsed_date < date.today() or parsed_date.weekday() not in allowed_days.get(waste_type, [])
-        except (TypeError, ValueError):
-            invalid_item = True
-        if len(str(instructions)) > 500:
-            invalid_item = True
-        latitude = item.get("latitude")
-        longitude = item.get("longitude")
-        if (latitude in (None, "") and longitude not in (None, "")) or (longitude in (None, "") and latitude not in (None, "")):
-            invalid_item = True
-        if latitude not in (None, "") and longitude not in (None, ""):
-            try:
-                lat_value = float(latitude)
-                lng_value = float(longitude)
-                if not (-90.0 <= lat_value <= 90.0 and -180.0 <= lng_value <= 180.0):
-                    invalid_item = True
-            except (TypeError, ValueError):
-                invalid_item = True
-
-        maps_url = str(item.get("maps_url", "")).strip()
-        if maps_url and not maps_url.lower().startswith(("https://www.google.com/maps", "https://maps.google.com/")):
-            invalid_item = True
-
-        if invalid_item:
-            if client_uuid:
-                skipped_items.append(client_uuid)
+def batch_sync_requests(user_id, name, phone, address, requests_buffer):
+    synced = []
+    skipped = []
+    for item in requests_buffer:
+        client_uuid = str(item.get("client_uuid") or "")
+        if not client_uuid:
             continue
-
-        # Check duplicate client_uuid
-        if client_uuid:
-            cursor.execute("SELECT id FROM collection_requests WHERE client_uuid = ?", (client_uuid,))
-            if cursor.fetchone():
-                skipped_items.append(client_uuid)
-                continue
-
-        clean_formatted = (item.get("formatted_address") or "").strip() or None
-        lat_val, lng_val, clean_label, clean_source, clean_url = normalize_location_fields(
-            latitude=item.get("latitude"),
-            longitude=item.get("longitude"),
-            location_label=item.get("location_label") or clean_formatted,
-            location_source=item.get("location_source") or ("offline_pin" if item.get("latitude") not in (None, "") else "registered_address"),
-            maps_url=item.get("maps_url"),
-            fallback_address=user_address
+        connection = get_connection()
+        existing = connection.execute("SELECT id FROM collection_requests WHERE client_uuid = ?", (client_uuid,)).fetchone()
+        if existing:
+            skipped.append(client_uuid)
+            connection.close()
+            continue
+        request_id = save_request(
+            user_id, name, phone, address,
+            str(item.get("waste_type") or ""),
+            str(item.get("collection_date") or ""),
+            str(item.get("instructions") or ""),
+            scheduled_time=item.get("scheduled_time"),
+            latitude=item.get("latitude"), longitude=item.get("longitude"),
+            location_accuracy=item.get("location_accuracy"), formatted_address=item.get("formatted_address"),
+            location_label=item.get("location_label"), location_source=item.get("location_source") or "registered_address",
+            maps_url=item.get("maps_url"), client_uuid=client_uuid, sync_source="offline_buffer"
         )
-        if not clean_formatted and clean_label:
-            clean_formatted = clean_label
-        acc_val = normalize_location_accuracy(item.get("location_accuracy"))
-
-        clean_time = (item.get("scheduled_time") or "").strip() or get_default_scheduled_time(waste_type)
-
-        cursor.execute("""
-            INSERT INTO collection_requests
-            (user_id, name, phone, address, waste_type,
-             collection_date, instructions, client_uuid, sync_source,
-             latitude, longitude, location_accuracy, formatted_address,
-             location_label, location_source, maps_url,
-             scheduled_time, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'offline_buffer', ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-        """, (
-            user_id,
-            user_name,
-            user_phone,
-            user_address,
-            waste_type,
-            collection_date,
-            instructions,
-            client_uuid,
-            lat_val,
-            lng_val,
-            acc_val,
-            clean_formatted,
-            clean_label,
-            clean_source,
-            clean_url,
-            clean_time
-        ))
-        synced_items.append({"id": cursor.lastrowid, "client_uuid": client_uuid})
-
-    connection.commit()
-    connection.close()
-
-    return synced_items, skipped_items
-
-
-def update_request_status(request_id, status):
-    connection = get_connection()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        UPDATE collection_requests
-        SET status = ?
-        WHERE id = ?
-    """, (status, request_id))
-
-    connection.commit()
-    connection.close()
+        if request_id:
+            synced.append({"client_uuid": client_uuid, "request_id": request_id})
+        else:
+            skipped.append(client_uuid)
+    return synced, skipped
 
 
 def cancel_user_request(request_id, user_id):
-    """Allows resident to cancel a Pending or Postponed collection request."""
     connection = get_connection()
-    cursor = connection.cursor()
-
-    cursor.execute("""
-        DELETE FROM collection_requests
-        WHERE id = ? AND user_id = ? AND status IN ('Pending', 'Postponed')
-    """, (request_id, user_id))
-
+    cursor = connection.execute("DELETE FROM collection_requests WHERE id = ? AND user_id = ?", (request_id, user_id))
     deleted = cursor.rowcount > 0
     connection.commit()
     connection.close()
@@ -1066,543 +771,364 @@ def cancel_user_request(request_id, user_id):
 
 
 def create_user_notification(user_id, request_id, notif_type, title, message,
-                             phone=None, sms_message=None, send_sms=False):
-    """Persists a platform-only resident notification; SMS delivery is disabled."""
-    dashboard_result = {
-        "status": "dashboard_only",
-        "provider": "none",
-        "recipient": "",
-        "sent": False,
-    }
-
+                             phone=None, sms_message=None, send_sms=True):
     connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("""
+    connection.execute("""
         INSERT INTO notifications
-        (user_id, request_id, notif_type, title, message, sms_message, sms_status, sms_provider, sms_recipient, is_read)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-    """, (
-        user_id,
-        request_id,
-        notif_type,
-        title,
-        message,
-        None,
-        "dashboard_only",
-        "none",
-        "",
-    ))
+        (user_id, request_id, notif_type, title, message, sms_message, sms_status, sms_provider, sms_recipient)
+        VALUES (?, ?, ?, ?, ?, ?, 'dashboard_only', 'none', ?)
+    """, (user_id, request_id, notif_type, title, message, sms_message, phone))
     connection.commit()
-    notif_id = cursor.lastrowid
     connection.close()
-    return notif_id, dashboard_result
+    return True, {"delivered": True, "provider": "local_dashboard"}
 
 
 def get_user_notifications(user_id, limit=20, unread_only=False):
     connection = get_connection()
-    cursor = connection.cursor()
-    query = """
-        SELECT id, user_id, request_id, notif_type, title, message, sms_message,
-               sms_status, sms_provider, sms_recipient, is_read, created_at
-        FROM notifications
-        WHERE user_id = ?
-    """
+    sql = "SELECT * FROM notifications WHERE user_id = ?"
     params = [user_id]
     if unread_only:
-        query += " AND is_read = 0"
-    query += " ORDER BY created_at DESC, id DESC LIMIT ?"
+        sql += " AND is_read = 0"
+    sql += " ORDER BY created_at DESC LIMIT ?"
     params.append(limit)
-    cursor.execute(query, params)
-    rows = [dict(r) for r in cursor.fetchall()]
+    rows = connection.execute(sql, params).fetchall()
     connection.close()
-    return rows
+    return [dict(row) for row in rows]
 
 
 def mark_notifications_read(user_id, notification_ids=None):
     connection = get_connection()
-    cursor = connection.cursor()
     if notification_ids:
-        clean_ids = [int(nid) for nid in notification_ids if str(nid).isdigit()]
+        clean_ids = [int(v) for v in notification_ids if str(v).isdigit()]
         if clean_ids:
             placeholders = ",".join("?" for _ in clean_ids)
-            cursor.execute(
-                f"UPDATE notifications SET is_read = 1 WHERE user_id = ? AND id IN ({placeholders})",
-                [user_id] + clean_ids
-            )
+            connection.execute(f"UPDATE notifications SET is_read = 1 WHERE user_id = ? AND id IN ({placeholders})",
+                               [user_id] + clean_ids)
     else:
-        cursor.execute("UPDATE notifications SET is_read = 1 WHERE user_id = ?", (user_id,))
-    updated = cursor.rowcount
+        connection.execute("UPDATE notifications SET is_read = 1 WHERE user_id = ?", (user_id,))
     connection.commit()
     connection.close()
-    return updated
-
-
-def auto_postpone_unapproved_requests(user_id=None, reference_date=None):
-    """
-    Automatically postpones unapproved requests if the admin did not approve them
-    at least 1 day before the scheduled collection_date.
-    Updates collection_date to the next valid collection slot and creates resident
-    notifications + SMS alerts.
-    """
-    today_obj = reference_date or date.today()
-    today_iso = today_obj.isoformat()
-    tomorrow_iso = (today_obj + timedelta(days=1)).isoformat()
-
-    connection = get_connection()
-    cursor = connection.cursor()
-
-    base_sql = """
-        SELECT id, user_id, name, phone, waste_type, collection_date, scheduled_time, status, created_at, updated_at
-        FROM collection_requests
-        WHERE (
-            (
-                status = 'Pending'
-                AND (
-                    collection_date <= ?
-                    OR (
-                        collection_date <= ?
-                        AND date(COALESCE(updated_at, created_at)) < ?
-                    )
-                )
-            )
-            OR (
-                status = 'Postponed'
-                AND collection_date <= ?
-                AND date(COALESCE(updated_at, created_at)) < ?
-            )
-        )
-    """
-    params = [today_iso, tomorrow_iso, today_iso, today_iso, today_iso]
-    if user_id is not None:
-        base_sql += " AND user_id = ?"
-        params.append(user_id)
-
-    cursor.execute(base_sql, params)
-    candidates = [dict(r) for r in cursor.fetchall()]
-
-    postponed_records = []
-    reason_text = "Auto-postponed: not approved at least 1 day before scheduled pickup date."
-
-    for row in candidates:
-        old_date = row["collection_date"]
-        try:
-            old_date_obj = date.fromisoformat(old_date)
-        except (TypeError, ValueError):
-            old_date_obj = today_obj
-
-        min_after = max(old_date_obj, today_obj + timedelta(days=1))
-        new_date = get_next_valid_collection_date(row["waste_type"], after_date=min_after)
-        sched_time = (row.get("scheduled_time") or "").strip() or get_default_scheduled_time(row["waste_type"])
-
-        cursor.execute("""
-            UPDATE collection_requests
-            SET status = 'Postponed',
-                previous_date = ?,
-                collection_date = ?,
-                scheduled_time = ?,
-                postponed_reason = ?,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = ? AND status IN ('Pending', 'Postponed')
-        """, (old_date, new_date, sched_time, reason_text, row["id"]))
-
-        if cursor.rowcount > 0:
-            postponed_records.append({
-                "id": row["id"],
-                "user_id": row["user_id"],
-                "phone": row["phone"],
-                "waste_type": row["waste_type"],
-                "old_date": old_date,
-                "new_date": new_date,
-                "scheduled_time": sched_time
-            })
-
-    connection.commit()
-    connection.close()
-
-    for rec in postponed_records:
-        if rec["user_id"]:
-            title = "Collection Request Postponed"
-            msg = (
-                f"Your {rec['waste_type']} pickup (#REQ-{rec['id']}) scheduled for {rec['old_date']} "
-                f"was not approved 1 day in advance and has been automatically postponed to "
-                f"{rec['new_date']} ({rec['scheduled_time']})."
-            )
-            sms_msg = (
-                f"Waste Helper: Pickup #{rec['id']} ({rec['waste_type']}) postponed from "
-                f"{rec['old_date']} to {rec['new_date']} ({rec['scheduled_time']}) due to pending 1-day prior approval."
-            )
-            create_user_notification(
-                rec["user_id"],
-                rec["id"],
-                "postponed",
-                title,
-                msg,
-                phone=rec["phone"],
-                sms_message=sms_msg,
-                send_sms=True
-            )
-
-    return postponed_records
+    return True
 
 
 def approve_collection_request(request_id, scheduled_time=None):
-    """Approves a Pending or Postponed request, updates scheduled time, and sends confirmation + SMS."""
     connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("SELECT * FROM collection_requests WHERE id = ?", (request_id,))
-    row = cursor.fetchone()
+    row = connection.execute("SELECT * FROM collection_requests WHERE id = ?", (request_id,)).fetchone()
     if not row or row["status"] not in ("Pending", "Postponed"):
         connection.close()
         return None
-
-    row_dict = dict(row)
-    final_time = (scheduled_time or "").strip() or (row_dict.get("scheduled_time") or "").strip() or get_default_scheduled_time(row_dict["waste_type"])
-
-    cursor.execute("""
-        UPDATE collection_requests
-        SET status = 'Approved',
-            scheduled_time = ?,
-            approved_at = CURRENT_TIMESTAMP,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND status IN ('Pending', 'Postponed')
-    """, (final_time, request_id))
-
-    updated = cursor.rowcount
+    row = dict(row)
+    final_time = (scheduled_time or "").strip() or row["scheduled_time"] or get_default_scheduled_time(row["waste_type"])
+    connection.execute("UPDATE collection_requests SET status='Approved', scheduled_time=?, approved_at=CURRENT_TIMESTAMP, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                       (final_time, request_id))
     connection.commit()
     connection.close()
-
-    if updated == 0:
-        return None
-
-    sms_result = None
-    if row_dict.get("user_id"):
-        title = "Pickup Approved & Confirmed"
-        msg = (
-            f"Good news! Your {row_dict['waste_type']} pickup (#REQ-{request_id}) is APPROVED for "
-            f"{row_dict['collection_date']} at {final_time}. Please keep segregated bins ready 15 minutes early."
-        )
-        sms_msg = (
-            f"Waste Helper Confirmed: Pickup #{request_id} ({row_dict['waste_type']}) is APPROVED for "
-            f"{row_dict['collection_date']}, Time: {final_time}."
-        )
-        _, sms_result = create_user_notification(
-            row_dict["user_id"],
-            request_id,
-            "approved",
-            title,
-            msg,
-            phone=row_dict.get("phone"),
-            sms_message=sms_msg,
-            send_sms=True
-        )
-
-    return {
-        "id": request_id,
-        "status": "Approved",
-        "collection_date": row_dict["collection_date"],
-        "scheduled_time": final_time,
-        "sms_result": sms_result
-    }
+    if row.get("user_id"):
+        create_user_notification(row["user_id"], request_id, "approved", "Pickup Approved & Confirmed",
+                                 f"Your {row['waste_type']} pickup is approved for {row['collection_date']} at {final_time}.")
+    return {"id": request_id, "status": "Approved", "collection_date": row["collection_date"], "scheduled_time": final_time}
 
 
 def postpone_collection_request(request_id, new_date=None, scheduled_time=None, reason=""):
-    """Allows admin to manually postpone a Pending, Approved, or Postponed request and notify user + SMS."""
     connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("SELECT * FROM collection_requests WHERE id = ?", (request_id,))
-    row = cursor.fetchone()
+    row = connection.execute("SELECT * FROM collection_requests WHERE id = ?", (request_id,)).fetchone()
     if not row or row["status"] not in ("Pending", "Approved", "Postponed"):
         connection.close()
         return None, "Request not found or already completed."
-
-    row_dict = dict(row)
-    old_date = row_dict["collection_date"]
+    row = dict(row)
+    old_date = row["collection_date"]
     clean_date = (new_date or "").strip()
-    clean_time = (scheduled_time or "").strip()
-    clean_reason = (reason or "").strip()
-    if len(clean_time) > 80 or len(clean_reason) > 250:
+    clean_reason = (reason or "").strip() or "Rescheduled by administrator."
+    clean_time = (scheduled_time or "").strip() or row["scheduled_time"] or get_default_scheduled_time(row["waste_type"])
+    try:
+        parsed_new = date.fromisoformat(clean_date)
+        parsed_old = date.fromisoformat(old_date)
+    except (TypeError, ValueError):
         connection.close()
-        return None, "Scheduling time must be 80 characters or fewer and the reason 250 characters or fewer."
-    if not clean_date:
-        try:
-            ref_base = max(date.fromisoformat(old_date), date.today())
-        except (TypeError, ValueError):
-            ref_base = date.today()
-        clean_date = get_next_valid_collection_date(row_dict["waste_type"], after_date=ref_base)
-    else:
-        try:
-            parsed_new = date.fromisoformat(clean_date)
-        except ValueError:
-            connection.close()
-            return None, "Invalid date format. Use YYYY-MM-DD."
-        if parsed_new < date.today():
-            connection.close()
-            return None, "New postponed date cannot be in the past."
-        try:
-            parsed_old = date.fromisoformat(old_date)
-        except (TypeError, ValueError):
-            parsed_old = date.today()
-        if parsed_new <= parsed_old:
-            connection.close()
-            return None, "New postponed date must be after the current collection date."
-        allowed_weekdays = WASTE_ALLOWED_WEEKDAYS.get(row_dict["waste_type"])
-        if allowed_weekdays and parsed_new.weekday() not in allowed_weekdays:
-            connection.close()
-            return None, "Choose a collection day scheduled for this waste stream."
+        return None, "Invalid date format. Use YYYY-MM-DD."
+    if parsed_new < date.today():
+        connection.close()
+        return None, "New postponed date cannot be in the past."
+    if parsed_new <= parsed_old:
+        connection.close()
+        return None, "New postponed date must be after the current collection date."
+    if parsed_new.weekday() not in WASTE_ALLOWED_WEEKDAYS[row["waste_type"]]:
+        connection.close()
+        return None, "Choose a collection day scheduled for this waste stream."
 
-    final_time = clean_time or (row_dict.get("scheduled_time") or "").strip() or get_default_scheduled_time(row_dict["waste_type"])
-    clean_reason = clean_reason or "Rescheduled by administrator."
-
-    # A manual reschedule must not revoke an existing approval. Keep approved
-    # requests in the Approved workflow so they remain visible in the admin and
-    # resident approved counts and are still eligible for automatic completion.
-    # Requests that were never approved (including auto-postponed requests) keep
-    # their existing status until the administrator explicitly approves them.
-    resulting_status = "Approved" if row_dict["status"] == "Approved" else row_dict["status"]
-
-    cursor.execute("""
+    connection.execute("""
         UPDATE collection_requests
-        SET status = ?,
-            previous_date = ?,
-            collection_date = ?,
-            scheduled_time = ?,
-            postponed_reason = ?,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ? AND status IN ('Pending', 'Approved', 'Postponed')
-    """, (resulting_status, old_date, clean_date, final_time, clean_reason, request_id))
-
-    updated = cursor.rowcount
+        SET status='Approved', previous_date=?, collection_date=?, scheduled_time=?, postponed_reason=?,
+            approved_at=COALESCE(approved_at, CURRENT_TIMESTAMP), updated_at=CURRENT_TIMESTAMP
+        WHERE id=? AND status IN ('Pending','Approved','Postponed')
+    """, (old_date, clean_date, clean_time, clean_reason, request_id))
     connection.commit()
     connection.close()
 
-    if updated == 0:
-        return None, "Could not postpone request."
+    if row.get("user_id"):
+        create_user_notification(row["user_id"], request_id, "postponed", "Collection Postponed by Admin",
+                                 f"Your {row['waste_type']} pickup was postponed from {old_date} to {clean_date}. Reason: {clean_reason}")
+    return {"id": request_id, "status": "Approved", "previous_date": old_date,
+            "collection_date": clean_date, "scheduled_time": clean_time, "postponed_reason": clean_reason}, None
 
-    sms_result = None
-    if row_dict.get("user_id"):
-        title = "Collection Postponed by Admin"
-        msg = (
-            f"Your {row_dict['waste_type']} pickup (#REQ-{request_id}) was postponed from {old_date} "
-            f"to {clean_date} ({final_time}). Reason: {clean_reason}"
-        )
-        sms_msg = (
-            f"Waste Helper Update: Pickup #{request_id} ({row_dict['waste_type']}) postponed from "
-            f"{old_date} to {clean_date}, Time: {final_time}. Note: {clean_reason}"
-        )
-        _, sms_result = create_user_notification(
-            row_dict["user_id"],
-            request_id,
-            "postponed",
-            title,
-            msg,
-            phone=row_dict.get("phone"),
-            sms_message=sms_msg,
-            send_sms=True
-        )
 
-    return {
-        "id": request_id,
-        "status": resulting_status,
-        "previous_date": old_date,
-        "collection_date": clean_date,
-        "scheduled_time": final_time,
-        "postponed_reason": clean_reason,
-        "sms_result": sms_result
-    }, None
+def auto_postpone_unapproved_requests(user_id=None):
+    connection = get_connection()
+    sql = """
+        SELECT * FROM collection_requests
+        WHERE status='Pending'
+          AND date(collection_date) <= date('now', '+1 day')
+          AND datetime(created_at) <= datetime('now', '-1 day')
+    """
+    params = []
+    if user_id:
+        sql += " AND user_id=?"
+        params.append(user_id)
+    rows = connection.execute(sql, params).fetchall()
+    postponed = []
+    notification_updates = []
+    for row in rows:
+        old = dict(row)
+        next_date = get_next_valid_collection_date(old["waste_type"], old["collection_date"])
+        connection.execute("UPDATE collection_requests SET status='Postponed', previous_date=?, collection_date=?, postponed_reason=?, updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                           (old["collection_date"], next_date, "Automatically rescheduled before collection.", old["id"]))
+        postponed.append({"id": old["id"]})
+        notification_updates.append((old, next_date))
+    connection.commit()
+    connection.close()
+
+    for old, next_date in notification_updates:
+        if old.get("user_id"):
+            create_user_notification(old["user_id"], old["id"], "postponed", "Collection Postponed",
+                                     f"Your pickup was postponed to {next_date}.")
+    return postponed
 
 
 def update_collection_schedule_time(request_id, scheduled_time):
-    """Updates the pickup scheduling time window and sends a user notification + SMS alert."""
-    clean_time = (scheduled_time or "").strip()
-    if not clean_time:
-        return None, "Scheduling time cannot be empty."
-
     connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("SELECT * FROM collection_requests WHERE id = ?", (request_id,))
-    row = cursor.fetchone()
-    if not row or row["status"] == "Completed":
+    row = connection.execute("SELECT * FROM collection_requests WHERE id=?", (request_id,)).fetchone()
+    if not row:
         connection.close()
-        return None, "Request not found or already completed."
-
-    row_dict = dict(row)
-    cursor.execute("""
-        UPDATE collection_requests
-        SET scheduled_time = ?,
-            updated_at = CURRENT_TIMESTAMP
-        WHERE id = ?
-    """, (clean_time, request_id))
+        return None, "Collection request not found."
+    row = dict(row)
+    cursor = connection.execute("UPDATE collection_requests SET scheduled_time=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", (scheduled_time, request_id))
+    updated = cursor.rowcount > 0
     connection.commit()
     connection.close()
-
-    sms_result = None
-    if row_dict.get("user_id"):
-        title = "Pickup Scheduling Time Updated"
-        msg = (
-            f"Your {row_dict['waste_type']} pickup (#REQ-{request_id}) on {row_dict['collection_date']} "
-            f"now has an updated pickup window: {clean_time}."
-        )
-        sms_msg = (
-            f"Waste Helper Schedule Update: Pickup #{request_id} ({row_dict['waste_type']}) on "
-            f"{row_dict['collection_date']} updated to Time: {clean_time}."
-        )
-        _, sms_result = create_user_notification(
-            row_dict["user_id"],
-            request_id,
-            "time_updated",
-            title,
-            msg,
-            phone=row_dict.get("phone"),
-            sms_message=sms_msg,
-            send_sms=True
-        )
-
-    return {
-        "id": request_id,
-        "collection_date": row_dict["collection_date"],
-        "scheduled_time": clean_time,
-        "sms_result": sms_result
-    }, None
+    if not updated:
+        return None, "Collection request not found."
+    if row.get("user_id"):
+        create_user_notification(row["user_id"], request_id, "time_updated", "Collection Time Updated",
+                                 f"The pickup time for request #{request_id} is now {scheduled_time}.")
+    return {"id": request_id, "scheduled_time": scheduled_time}, None
 
 
-def get_admin_analytics(area_scope: str | None = None):
-    """Calculates comprehensive waste analytics. Area scope is informational in trial mode."""
+def auto_complete_approved_requests(today_str=None):
+    """Automatically mark overdue Approved requests (collection_date < today) as Completed."""
+    from datetime import timezone
+    if today_str is None:
+        ist_now = datetime.now(timezone(timedelta(hours=5, minutes=30)))
+        today_str = ist_now.date().isoformat()
     connection = get_connection()
-    cursor = connection.cursor()
-
-    cursor.execute("SELECT waste_type, COUNT(*) as count FROM collection_requests GROUP BY waste_type")
-
-    waste_dist = {r["waste_type"]: r["count"] for r in cursor.fetchall()}
-
-    cursor.execute("SELECT COUNT(*) FROM users")
-    total_residents = cursor.fetchone()[0]
-
-    cursor.execute("SELECT COUNT(*) FROM collection_requests WHERE sync_source = 'offline_buffer'")
-    offline_synced_count = cursor.fetchone()[0]
-
+    cursor = connection.execute("""
+        UPDATE collection_requests
+        SET status = 'Completed',
+            completed_at = COALESCE(completed_at, CURRENT_TIMESTAMP),
+            updated_at = CURRENT_TIMESTAMP
+        WHERE status = 'Approved'
+          AND collection_date < ?
+    """, (today_str,))
+    count = cursor.rowcount
+    connection.commit()
     connection.close()
-
-    actual_total_requests = sum(waste_dist.values())
-    total_waste_requests = actual_total_requests or 1
-    wet_count = waste_dist.get("Wet Waste", 0)
-    dry_count = waste_dist.get("Dry Waste", 0)
-    haz_count = waste_dist.get("Hazardous Waste", 0)
-
-    wet_pct = round((wet_count / total_waste_requests) * 100, 1)
-    dry_pct = round((dry_count / total_waste_requests) * 100, 1)
-    haz_pct = round((haz_count / total_waste_requests) * 100, 1)
-
-    return {
-        "waste_distribution": waste_dist,
-        "wet_count": wet_count,
-        "dry_count": dry_count,
-        "haz_count": haz_count,
-        "wet_pct": wet_pct,
-        "dry_pct": dry_pct,
-        "haz_pct": haz_pct,
-        "total_residents": total_residents,
-        "offline_synced_count": offline_synced_count,
-    }
+    return count
 
 
-COLLECTOR_AREA_NAME = "Mosalehosahalli"
-COLLECTOR_AREA_ALIASES = (
-    "mosalehosahalli",
-    "mosale hosahalli",
-    "mosalehosahalli halli",
-    "mosalehalli",
-    "mh halli",
-    "mhalli",
-    "573212",
-)
-
-
-def is_in_collector_area(address: str | None, location_label: str | None = None) -> bool:
-    """Returns true only when a registered address or pinned label belongs to the experiment area."""
-    combined = f"{address or ''} {location_label or ''}".lower()
-    compact = re.sub(r"[^a-z0-9]+", "", combined)
-    if not compact:
-        return False
-    return any(alias.replace(" ", "") in compact for alias in COLLECTOR_AREA_ALIASES)
-
-
-def verify_address_in_mh_halli(address: str) -> tuple[bool, str]:
-    """
-    Verifies via OpenStreetMap Nominatim that an address genuinely resolves inside
-    Mosale Hosahalli (MH Halli, PIN 573212, Hassan). Falls back to area-text check if offline.
-    """
-    import json as _json
-    import urllib.parse as _parse
-    import urllib.request as _req
-
-    clean = str(address or "").strip()
-    if not is_in_collector_area(clean):
-        return False, "Registration is restricted to Mosale Hosahalli (MH Halli, 573212)."
-
-    query_text = clean if "573212" in clean or "hassan" in clean.lower() else f"{clean}, Mosale Hosahalli, Hassan, Karnataka 573212"
-    url = f"https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=3&q={_parse.quote(query_text)}"
-    req = _req.Request(url, headers={"User-Agent": "WasteHelperCivicApp/1.0", "Accept": "application/json"})
+def get_bulk_postpone_preview(target_date):
+    """Return eligible Pending/Approved requests scheduled on target_date with computed next valid dates."""
+    clean_date = (target_date or "").strip()
     try:
-        with _req.urlopen(req, timeout=4) as resp:
-            results = _json.loads(resp.read().decode("utf-8"))
-    except Exception:
-        # Network unavailable or geocoder timeout: allow only if strict local area keywords match
-        return True, ""
-
-    if not results:
-        return False, "Could not confirm this address exists in Mosale Hosahalli (MH Halli, 573212). Please enter a real street, landmark, or village name in MH Halli."
-
-    for hit in results:
-        try:
-            lat = float(hit.get("lat", 0))
-            lon = float(hit.get("lon", 0))
-        except (TypeError, ValueError):
-            continue
-        disp = str(hit.get("display_name", "")).lower()
-        postcode = str((hit.get("address") or {}).get("postcode", "")).strip()
-        in_bbox = (12.84 <= lat <= 12.98) and (76.04 <= lon <= 76.20)
-        if in_bbox or postcode == "573212" or "mosale" in disp:
-            return True, ""
-
-    return False, "This address resolved outside Mosale Hosahalli (MH Halli, 573212). Please enter an address located in MH Halli."
-
-
-def collector_area_sql_clause(alias_prefix: str = ""):
-    """SQLite predicate for filtering collection requests to the configured collector area."""
-    addr = f"{alias_prefix}address" if alias_prefix else "address"
-    label = f"{alias_prefix}location_label" if alias_prefix else "location_label"
-    clause = f"(LOWER(COALESCE({addr}, '')) LIKE ? OR LOWER(COALESCE({addr}, '')) LIKE ? OR LOWER(COALESCE({addr}, '')) LIKE ? OR LOWER(COALESCE({addr}, '')) LIKE ? OR LOWER(COALESCE({label}, '')) LIKE ? OR LOWER(COALESCE({label}, '')) LIKE ? OR LOWER(COALESCE({label}, '')) LIKE ? OR LOWER(COALESCE({label}, '')) LIKE ?)"
-    return clause, ("%mosalehosahalli%", "%mosale hosahalli%", "%mhalli%", "%573212%", "%mosalehosahalli%", "%mosale hosahalli%", "%mh halli%", "%573212%")
-
-
-def get_user_by_name(name):
-    """Case-insensitive exact full-name lookup used for resident registration availability checks."""
-    clean_name = str(name or "").strip()
-    if not clean_name:
-        return None
-    connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("SELECT id, name, username FROM users WHERE LOWER(TRIM(name)) = LOWER(TRIM(?))", (clean_name,))
-    user = cursor.fetchone()
-    connection.close()
-    return user
-
-
-def cleanup_old_completed_requests(days=30):
-    """Automatically deletes Completed collection requests older than `days` days."""
-    try:
-        retention_days = max(1, int(days))
+        date.fromisoformat(clean_date)
     except (TypeError, ValueError):
-        retention_days = 30
+        return [], "Invalid date format. Use YYYY-MM-DD."
     connection = get_connection()
-    cursor = connection.cursor()
-    cursor.execute("""
-        DELETE FROM collection_requests
-        WHERE status = 'Completed'
-          AND completed_at IS NOT NULL
-          AND datetime(completed_at) < datetime('now', ?)
-    """, (f"-{retention_days} days",))
+    rows = connection.execute("""
+        SELECT id, user_id, name, waste_type, collection_date, status, scheduled_time
+        FROM collection_requests
+        WHERE collection_date = ?
+          AND status IN ('Pending', 'Approved')
+          AND waste_type IN ('Wet Waste', 'Dry Waste', 'Hazardous Waste')
+        ORDER BY waste_type, id
+    """, (clean_date,)).fetchall()
+    connection.close()
+    items = []
+    for r in rows:
+        item = dict(r)
+        item["new_collection_date"] = get_next_valid_collection_date(item["waste_type"], after_date=clean_date)
+        items.append(item)
+    return items, None
+
+
+def bulk_postpone_requests(target_date, reason="", admin_username="admin"):
+    """Atomically postpone all eligible Pending/Approved requests on target_date to each waste type's next valid day."""
+    clean_date = (target_date or "").strip()
+    clean_reason = (reason or "").strip() or "Bulk postponed by administrator."
+    try:
+        date.fromisoformat(clean_date)
+    except (TypeError, ValueError):
+        return None, "Invalid date format. Use YYYY-MM-DD."
+
+    connection = get_connection()
+    try:
+        connection.execute("BEGIN")
+        rows = connection.execute("""
+            SELECT * FROM collection_requests
+            WHERE collection_date = ?
+              AND status IN ('Pending', 'Approved')
+              AND waste_type IN ('Wet Waste', 'Dry Waste', 'Hazardous Waste')
+            ORDER BY id
+        """, (clean_date,)).fetchall()
+
+        if not rows:
+            connection.rollback()
+            connection.close()
+            return {"count": 0, "items": []}, "No eligible Pending or Approved requests found for that date."
+
+        updated_items = []
+        for row in rows:
+            item = dict(row)
+            old_date = item["collection_date"]
+            old_status = item["status"]
+            new_date = get_next_valid_collection_date(item["waste_type"], after_date=clean_date)
+            connection.execute("""
+                UPDATE collection_requests
+                SET status = 'Approved',
+                    previous_date = ?,
+                    collection_date = ?,
+                    postponed_reason = ?,
+                    approved_at = COALESCE(approved_at, CURRENT_TIMESTAMP),
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ? AND status IN ('Pending', 'Approved') AND collection_date = ?
+            """, (old_date, new_date, clean_reason, item["id"], old_date))
+
+            if item.get("user_id"):
+                notif_msg = f"Your {item['waste_type']} pickup was postponed from {old_date} to {new_date}. Reason: {clean_reason}"
+                exists = connection.execute("""
+                    SELECT 1 FROM notifications
+                    WHERE user_id = ? AND request_id = ? AND notif_type = 'postponed' AND message = ?
+                """, (item["user_id"], item["id"], notif_msg)).fetchone()
+                if not exists:
+                    connection.execute("""
+                        INSERT INTO notifications (user_id, request_id, notif_type, title, message)
+                        VALUES (?, ?, 'postponed', 'Collection Postponed by Admin', ?)
+                    """, (item["user_id"], item["id"], notif_msg))
+
+            connection.execute("""
+                INSERT INTO security_logs (event_type, username, ip_address, details)
+                VALUES ('BULK_POSTPONE_REQUEST', ?, 'internal', ?)
+            """, (
+                admin_username,
+                f"Request #{item['id']} ({item['waste_type']}): {old_status}->Approved, {old_date}->{new_date}. Reason: {clean_reason}"
+            ))
+            updated_items.append({
+                "id": item["id"],
+                "waste_type": item["waste_type"],
+                "previous_status": old_status,
+                "new_status": "Approved",
+                "previous_date": old_date,
+                "new_collection_date": new_date
+            })
+
+        connection.commit()
+        connection.close()
+        return {"count": len(updated_items), "items": updated_items, "target_date": clean_date, "reason": clean_reason}, None
+    except Exception as exc:
+        connection.rollback()
+        connection.close()
+        return None, f"Bulk postponement rolled back due to error: {exc}"
+
+
+def cleanup_old_completed_requests(days=365):
+    connection = get_connection()
+    cutoff = (date.today() - timedelta(days=days)).isoformat()
+    cursor = connection.execute("DELETE FROM collection_requests WHERE status='Completed' AND completed_at < ?", (cutoff,))
     deleted = cursor.rowcount
     connection.commit()
     connection.close()
     return deleted
+
+
+def get_admin_analytics():
+    connection = get_connection()
+    total_residents = connection.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"]
+    total_requests = connection.execute("SELECT COUNT(*) AS n FROM collection_requests").fetchone()["n"]
+    pending = connection.execute("SELECT COUNT(*) AS n FROM collection_requests WHERE status='Pending'").fetchone()["n"]
+    approved = connection.execute("SELECT COUNT(*) AS n FROM collection_requests WHERE status='Approved'").fetchone()["n"]
+    completed = connection.execute("SELECT COUNT(*) AS n FROM collection_requests WHERE status='Completed'").fetchone()["n"]
+    wet = connection.execute("SELECT COUNT(*) AS n FROM collection_requests WHERE waste_type='Wet Waste'").fetchone()["n"]
+    dry = connection.execute("SELECT COUNT(*) AS n FROM collection_requests WHERE waste_type='Dry Waste'").fetchone()["n"]
+    haz = connection.execute("SELECT COUNT(*) AS n FROM collection_requests WHERE waste_type='Hazardous Waste'").fetchone()["n"]
+    offline_synced = connection.execute("SELECT COUNT(*) AS n FROM collection_requests WHERE sync_source='offline_buffer'").fetchone()["n"]
+    connection.close()
+    denominator = total_requests or 1
+    return {"total_residents": total_residents, "total_requests": total_requests, "pending": pending,
+            "approved": approved, "completed": completed, "offline_synced_count": offline_synced,
+            "wet_count": wet, "dry_count": dry, "haz_count": haz,
+            "wet_pct": round(wet * 100 / denominator), "dry_pct": round(dry * 100 / denominator),
+            "haz_pct": round(haz * 100 / denominator)}
+
+
+def add_user_feedback(user_id, category, subject, message):
+    connection = get_connection()
+    connection.execute("INSERT INTO user_feedback (user_id, category, subject, message) VALUES (?, ?, ?, ?)",
+                       (user_id, category, subject, message))
+    connection.commit()
+    connection.close()
+
+
+def get_user_feedback(user_id):
+    connection = get_connection()
+    rows = connection.execute("SELECT * FROM user_feedback WHERE user_id=? ORDER BY created_at DESC", (user_id,)).fetchall()
+    connection.close()
+    return [dict(row) for row in rows]
+
+
+def get_all_feedback():
+    connection = get_connection()
+    rows = connection.execute("""
+        SELECT f.*, u.name AS resident_name, u.username
+        FROM user_feedback f LEFT JOIN users u ON u.id=f.user_id
+        ORDER BY f.created_at DESC
+    """).fetchall()
+    connection.close()
+    return [dict(row) for row in rows]
+
+
+def mark_feedback_viewed(feedback_id):
+    connection = get_connection()
+    row = connection.execute("SELECT * FROM user_feedback WHERE id=?", (feedback_id,)).fetchone()
+    if not row:
+        connection.close()
+        return None, False
+    row_dict = dict(row)
+    if row_dict.get("viewed_at"):
+        connection.close()
+        return row_dict, False
+    connection.execute("UPDATE user_feedback SET viewed_at=CURRENT_TIMESTAMP WHERE id=? AND viewed_at IS NULL", (feedback_id,))
+    connection.commit()
+    updated = connection.execute("SELECT * FROM user_feedback WHERE id=?", (feedback_id,)).fetchone()
+    connection.close()
+    return (dict(updated) if updated else row_dict), True
+
+
+def save_feedback_response(feedback_id, response):
+    connection = get_connection()
+    row = connection.execute("SELECT * FROM user_feedback WHERE id=?", (feedback_id,)).fetchone()
+    if not row:
+        connection.close()
+        return None
+    connection.execute("UPDATE user_feedback SET admin_response=?, responded_at=CURRENT_TIMESTAMP WHERE id=?", (response, feedback_id))
+    connection.commit()
+    updated = connection.execute("SELECT * FROM user_feedback WHERE id=?", (feedback_id,)).fetchone()
+    connection.close()
+    return dict(updated) if updated else dict(row)

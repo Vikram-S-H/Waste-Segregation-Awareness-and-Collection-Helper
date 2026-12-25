@@ -79,69 +79,249 @@
         }
 
         .location-picker-card {
-            border: 1px solid #dbe7df;
-            border-radius: 10px;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
             background: #f8fafc;
-            padding: 14px;
+            padding: 18px;
         }
 
-        .location-actions {
+        .location-top-bar {
             display: flex;
             flex-wrap: wrap;
             gap: 8px;
             align-items: center;
-            margin-bottom: 10px;
+            margin-bottom: 12px;
         }
 
-        .location-actions .btn-primary {
-            padding: 9px 12px;
+        .btn-gps-secondary {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            padding: 8px 14px;
+            min-height: 38px;
+            background: #ffffff;
+            color: #15803d;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            font-size: 13.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .btn-gps-secondary:hover {
+            background: #f0fdf4;
+            border-color: #86efac;
+            color: #166534;
+        }
+
+        .btn-gps-secondary:focus-visible {
+            outline: 2px solid #86efac;
+            outline-offset: 2px;
+        }
+
+        .btn-gps-secondary svg {
+            width: 15px;
+            height: 15px;
+            flex-shrink: 0;
+        }
+
+        .location-secondary-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .btn-loc-ghost {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
+            padding: 7px 12px;
+            min-height: 34px;
+            background: #ffffff;
+            color: #334155;
+            border: 1px solid #e2e8f0;
+            border-radius: 7px;
+            font-size: 12.5px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+        }
+
+        .btn-loc-ghost:hover {
+            background: #f1f5f9;
+            border-color: #cbd5e1;
+            color: #0f172a;
         }
 
         .location-status {
             display: none;
             border: 1px solid #bfdbfe;
-            border-radius: 7px;
-            padding: 9px 10px;
-            margin: 8px 0;
+            border-radius: 8px;
+            padding: 8px 12px;
+            margin: 0 0 12px 0;
+            font-size: 12.5px;
+            line-height: 1.4;
+        }
+
+        .location-search-row {
+            display: flex;
+            gap: 8px;
+            align-items: stretch;
+            margin-bottom: 12px;
+        }
+
+        .location-search-row .form-control {
+            flex: 1;
+            min-width: 0;
+            height: 44px;
+            padding: 10px 14px;
+            font-size: 14px;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+        }
+
+        .location-search-row .btn-search-loc {
+            height: 44px;
+            padding: 0 16px;
+            background: var(--primary);
+            color: #ffffff;
+            border: none;
+            border-radius: 8px;
+            font-size: 13.5px;
+            font-weight: 600;
+            white-space: nowrap;
+            cursor: pointer;
+            transition: opacity 0.2s ease;
+        }
+
+        .location-search-row .btn-search-loc:hover {
+            opacity: 0.92;
+        }
+
+        .location-address-field {
+            margin-bottom: 14px;
+        }
+
+        .location-address-field label {
+            display: block;
             font-size: 13px;
+            font-weight: 600;
+            color: #334155;
+            margin-bottom: 6px;
+        }
+
+        .location-address-field .form-control {
+            width: 100%;
+            height: 44px;
+            padding: 10px 14px;
+            font-size: 14.5px;
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+            line-height: 1.4;
         }
 
         .location-preview {
-            background: white;
+            background: #ffffff;
             border: 1px solid #e2e8f0;
-            border-radius: 7px;
-            padding: 10px;
-            margin-top: 10px;
+            border-radius: 10px;
+            padding: 14px;
+            font-size: 13.5px;
+        }
+
+        .location-preview-header {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 6px;
+        }
+
+        #selected-coords-display {
+            font-weight: 600;
+            color: #0f172a;
             font-size: 13px;
         }
 
-        #pickup-map-canvas {
-            width: 100% !important;
-            height: 290px;
-            border: 1px solid #bbf7d0;
-            border-radius: 8px;
-            background: #eef2f6;
-            display: block;
-        }
-
-        #google-js-map-container {
+        #selected-accuracy-display {
+            font-size: 12px;
+            color: #475569;
             display: none;
-            width: 100%;
-            height: 290px;
-            border-radius: 8px;
         }
 
-        #gmaps-embed-wrap iframe {
-            width: 100%;
-            height: 290px;
-            border: 0;
+        #selected-address-preview {
+            margin-top: 2px;
+            color: #475569;
+            font-size: 13.5px;
+            line-height: 1.45;
+            word-break: break-word;
+        }
+
+        .location-confirm-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: center;
+            margin-top: 12px;
+            padding-top: 12px;
+            border-top: 1px solid #f1f5f9;
+        }
+
+        .btn-confirm-location {
+            padding: 8px 14px;
+            min-height: 36px;
+            background: #15803d;
+            color: #ffffff;
+            border: none;
             border-radius: 8px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s ease;
+        }
+
+        .btn-confirm-location:hover {
+            opacity: 0.92;
+        }
+
+        #location-confirmed-badge {
+            font-size: 12.5px;
+            font-weight: 500;
+            color: #64748b;
+        }
+
+        #open-in-gmaps-link {
+            display: none;
+            margin-top: 10px;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #15803d;
+            text-decoration: none;
+        }
+
+        #open-in-gmaps-link:hover {
+            text-decoration: underline;
         }
 
         @media (max-width: 600px) {
             .form-card { padding: 20px 16px; }
-            .location-actions { flex-direction: column; align-items: stretch; }
-            .location-actions button, .location-actions a { width: 100%; text-align: center; }
+            .location-picker-card { padding: 14px; }
+            .location-top-bar,
+            .location-secondary-actions { flex-direction: column; align-items: stretch; }
+            .location-top-bar button,
+            .location-secondary-actions button { width: 100%; justify-content: center; }
+            .location-search-row { flex-direction: column; }
+            .location-search-row .btn-search-loc { width: 100%; }
+            .location-confirm-row { flex-direction: column; align-items: stretch; }
+            .btn-confirm-location { width: 100%; text-align: center; }
+            #location-confirmed-badge { text-align: center; }
         }
     </style>
 </head>
@@ -171,12 +351,7 @@
             </h2>
             <p style="text-align: center; color: var(--text-muted); font-size: 14px; margin-bottom: 22px;" data-i18n="form_request_note">
                 Your request is saved immediately. If offline, it buffers locally and auto-uploads once you're reconnected.
-            </p>
-
-                <div class="offline-notice">
-                ⚡ <strong data-i18n="request_offline_notice">Offline-First Buffer:</strong> <span data-i18n="request_offline_copy">Even if your internet disconnects right now, you can safely submit your request. It will be buffered locally and uploaded automatically upon reconnection.</span>
-            </div>
-
+            </p>                
             <!-- Verified Resident Info -->
             <div class="user-summary">
                 <h4 data-i18n="resident_details">👤 Resident Details (Verified Account)</h4>
@@ -216,47 +391,44 @@
                 <div class="form-group">
                     <label data-i18n="pickup_location">Pickup Location</label>
                     <div id="location-picker-root" class="location-picker-card">
-                        <div class="location-actions">
-                            <button type="button" id="btn-current-location" class="btn-primary">📍 Detect My Current Location</button>
-                            <button type="button" id="btn-save-home-pin" class="btn-primary">🏠 Save as Home Pin</button>
-                            <button type="button" id="btn-use-home-pin" class="btn-primary" style="display:none;">📌 Use Home Pin</button>
-                            <button type="button" id="btn-use-registered-address" class="btn-primary">🏠 Use Registered Address</button>
+                        <div class="location-top-bar">
+                            <button type="button" id="btn-current-location" class="btn-gps-secondary">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
+                                    <circle cx="12" cy="10" r="3"></circle>
+                                </svg>
+                                Use my current location
+                            </button>
+                            <button type="button" id="btn-use-registered-address" class="btn-gps-secondary">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"></path>
+                                </svg>
+                                Use Home Location
+                            </button>
                         </div>
 
-                        <div id="location-status-msg" class="location-status"></div>
-
-                        <div class="location-actions" style="margin:8px 0;">
-                            <input type="search" id="location-search-input" class="form-control"
-                                   placeholder="Search home address, street, or paste Google Maps link / lat, lng"
-                                   aria-label="Search pickup location" style="flex:1;min-width:220px;">
-                            <button type="button" id="btn-search-loc" class="btn-primary">🔍 Search Location</button>
-                        </div>
-
-                        <div style="margin:8px 0;">
-                            <label for="house-number-input" style="font-size:13px;margin-bottom:4px;">Exact House / Door No. &amp; Street / Landmark (for accurate pickup)</label>
+                        <div class="location-address-field">
                             <input type="text" id="house-number-input" class="form-control"
-                                   placeholder="e.g., House No. 14, 2nd Cross, Near Temple"
-                                   aria-label="Exact house or door number">
+                                   placeholder="Enter your pickup address, street, or landmark"
+                                   aria-label="Pickup address">
                         </div>
 
-                        <div class="location-preview">
-                            <div id="selected-coords-display">🏠 Using Registered Address</div>
-                            <div id="selected-accuracy-display" style="margin-top:3px;font-size:12px;color:#475569;display:none;"></div>
-                            <div id="selected-address-preview" style="margin-top:4px;color:#64748b;">{{ user["address"] }}</div>
-                            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px;">
-                                <button type="button" id="btn-confirm-location" class="btn-primary" style="background:#15803d;padding:8px 14px;font-size:13.5px;">
-                                    ✅ Confirm This Collection Location
-                                </button>
-                                <span id="location-confirmed-badge" style="font-size:12.5px;font-weight:600;color:#64748b;">
-                                    Pending confirmation — adjust pin if needed, then click Confirm.
-                                </span>
-                            </div>
-                            <a id="open-in-gmaps-link" href="#" target="_blank" rel="noopener noreferrer"
-                               style="display:none;margin-top:6px;font-size:12.5px;font-weight:600;color:#15803d;text-decoration:none;">
-                                🗺️ Open in Google Maps ↗
-                            </a>
+                        <div class="location-confirm-row" style="margin-top:0;padding-top:0;border-top:none;">
+                            <button type="button" id="btn-confirm-location" class="btn-confirm-location">
+                                Confirm Location
+                            </button>
+                            <span id="location-confirmed-badge" style="display:none;"></span>
                         </div>
-                        <div id="registered-address-text" style="display:none;">{{ user["address"] }}</div>
+
+                        <div id="location-status-msg" class="location-status" role="status" aria-live="polite" style="margin-top:10px;margin-bottom:0;"></div>
+
+                        <div style="display:none;">
+                            <div id="selected-coords-display"></div>
+                            <div id="selected-accuracy-display"></div>
+                            <div id="selected-address-preview">{{ user["address"] }}</div>
+                            <a id="open-in-gmaps-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+                            <div id="registered-address-text">{{ user["address"] }}</div>
+                        </div>
                     </div>
                 </div>
 
@@ -354,6 +526,40 @@
                 updateCalendar();
             }
         })();
+
+        document.getElementById("btn-use-registered-address")?.addEventListener("click", function () {
+            const homeAddr = (document.getElementById("registered-address-text")?.textContent || "").trim();
+            const addressInput = document.getElementById("house-number-input");
+            const statusEl = document.getElementById("location-status-msg");
+            if (!homeAddr) {
+                if (statusEl) {
+                    statusEl.textContent = "No registered home address found. Please enter your pickup address manually.";
+                    statusEl.style.background = "#fffbeb";
+                    statusEl.style.color = "#92400e";
+                    statusEl.style.borderColor = "#fde68a";
+                    statusEl.style.display = "block";
+                }
+                if (addressInput) addressInput.focus();
+                return;
+            }
+            if (addressInput) {
+                addressInput.value = homeAddr;
+                addressInput.dataset.autofilled = "false";
+            }
+            const labelInput = document.getElementById("location_label");
+            const formattedInput = document.getElementById("formatted_address");
+            const sourceInput = document.getElementById("location_source");
+            if (labelInput) labelInput.value = homeAddr;
+            if (formattedInput) formattedInput.value = homeAddr;
+            if (sourceInput) sourceInput.value = "registered_address";
+            if (statusEl) {
+                statusEl.textContent = "Home location filled from your registered address.";
+                statusEl.style.background = "#f0fdf4";
+                statusEl.style.color = "#166534";
+                statusEl.style.borderColor = "#86efac";
+                statusEl.style.display = "block";
+            }
+        });
     </script>
 
     <script src="/static/js/i18n.js"></script>

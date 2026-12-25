@@ -12,7 +12,7 @@
             <a href="/request" class="{{ 'active' if request.path == '/request' else '' }}" data-i18n="nav_request">Request Collection</a>
         </div>
         <div class="nav-links nav-links-account">
-            {% if is_user_logged_in %}
+            {% if session.get('user_id') %}
             <a href="/user-dashboard" class="{{ 'active' if request.path == '/user-dashboard' else '' }}" data-i18n="nav_dashboard">My Dashboard</a>
             <a href="/user-logout" data-i18n="nav_logout">Logout</a>
             {% else %}

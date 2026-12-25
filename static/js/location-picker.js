@@ -491,7 +491,7 @@ class PickupLocationPicker {
       this.locationLabel = explicitLabel;
       this.formattedAddress = explicitLabel;
     } else if (!this.locationLabel || source !== 'cached_gps') {
-      this.locationLabel = `Pinned Location (${this.pinLat.toFixed(5)}, ${this.pinLng.toFixed(5)})`;
+      this.locationLabel = 'Selected pickup location';
       this.formattedAddress = this.locationLabel;
     }
 
@@ -567,6 +567,10 @@ class PickupLocationPicker {
     this.baseResolvedAddress = streetOrArea;
     this.locationLabel = combined;
     this.formattedAddress = combined;
+    if (houseInput && (!houseInput.value.trim() || houseInput.dataset.autofilled === 'true')) {
+      houseInput.value = combined;
+      houseInput.dataset.autofilled = 'true';
+    }
     this.saveLastLocation(this.pinLat, this.pinLng, this.locationLabel, this.locationSource);
     this.syncFormFields();
     this.validatePilotArea(false);
@@ -582,7 +586,7 @@ class PickupLocationPicker {
       this.centerLng = parsed.lng;
       this.zoom = Math.max(this.zoom, 17);
       this.setPin(parsed.lat, parsed.lng, 'google_maps_link', '', true);
-      this.setStatusMessage(`📍 Pinned from Google Maps link / coordinates (${parsed.lat.toFixed(5)}, ${parsed.lng.toFixed(5)})`, 'success');
+      this.setStatusMessage('Location pinned from Google Maps link.', 'success');
       return;
     }
 
@@ -731,7 +735,7 @@ class PickupLocationPicker {
     this.syncFormFields();
     if (this.pinLat !== null && this.pinLng !== null) {
       this.setStatusMessage(
-        `✅ Collection location confirmed (${this.pinLat.toFixed(5)}, ${this.pinLng.toFixed(5)}). Ready to submit request.`,
+        'Collection location confirmed. Ready to submit request.',
         'success'
       );
     } else {
@@ -751,7 +755,7 @@ class PickupLocationPicker {
       return;
     }
     if (!window.isSecureContext) {
-      this.setStatusMessage('⚠️ GPS requires HTTPS or localhost. Open the app on an HTTPS page or on http://localhost while nearby—not by a remote HTTP address.', 'warning');
+      this.setStatusMessage('GPS requires a secure HTTPS connection. Please enter your pickup address manually if location access is unavailable.', 'warning');
       return;
     }
     if (showLoading) {
@@ -1075,18 +1079,18 @@ class PickupLocationPicker {
     if (coordsBadge) {
       if (hasCoords) {
         const sourceBadges = {
-          gps: '📍 Current GPS',
-          offline_gps: '⚡ Offline GPS',
-          map_pin: '🗺️ Map Pin',
-          offline_pin: '⚡ Offline Map Pin',
-          google_maps_link: '🌐 Google Maps Pin',
-          saved_pin: '🏠 Saved Home Pin',
-          cached_gps: '📡 Last Cached GPS'
+          gps: 'Current GPS location detected',
+          offline_gps: 'Offline GPS location detected',
+          map_pin: 'Pinned pickup location',
+          offline_pin: 'Offline pickup location',
+          google_maps_link: 'Google Maps location selected',
+          saved_pin: 'Saved home pin selected',
+          cached_gps: 'Last known GPS location'
         };
-        const tag = sourceBadges[this.locationSource] || '📍 Pinned';
-        coordsBadge.textContent = `${tag}: ${this.pinLat.toFixed(5)}, ${this.pinLng.toFixed(5)}`;
+        const tag = sourceBadges[this.locationSource] || 'Pickup location selected';
+        coordsBadge.textContent = tag;
       } else {
-        coordsBadge.textContent = '🏠 Using Registered Address (tap GPS or click map to pin)';
+        coordsBadge.textContent = 'Using Registered Address';
       }
     }
 

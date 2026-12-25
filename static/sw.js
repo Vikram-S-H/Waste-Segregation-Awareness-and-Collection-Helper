@@ -1,14 +1,17 @@
-const CACHE_NAME = 'waste-helper-v4.3';
+const CACHE_NAME = 'waste-helper-v4.5';
 const TILE_CACHE_NAME = 'waste-helper-tiles-v2';
 const STATIC_ASSETS = [
   '/',
   '/awareness',
   '/classification',
   '/schedules',
-  '/request',
+  '/offline-dashboard',
+  '/offline-login',
   '/manifest.json',
   '/static/css/modern-theme.css',
   '/static/icons/waste-recycling.svg',
+  '/static/icons/icon-192.png',
+  '/static/icons/icon-512.png',
   '/static/images/wet-organic.jpg',
   '/static/images/dry-recyclables.jpg',
   '/static/images/hazardous-batteries.jpg',
@@ -77,11 +80,30 @@ self.addEventListener('fetch', (event) => {
   // Never cache login, dashboard, feedback, or OTP pages: these contain
   // session-specific content and must always be fetched from the server.
   const privatePages = new Set([
-    '/user-login', '/register', '/user-dashboard', '/verify-otp',
+    '/user-login', '/register', '/request', '/user-dashboard', '/verify-otp',
     '/forgot-password', '/reset-password', '/change-password', '/add-email'
   ]);
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/admin') ||
-      url.pathname.startsWith('/portal-admin') || privatePages.has(url.pathname)) {
+      url.pathname.startsWith('/portal-admin')) {
+    return;
+  }
+  if (url.pathname === '/user-login' && event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).catch(() => caches.match('/offline-login').then((cached) =>
+        cached || new Response('Offline resident login unavailable', { status: 503 })
+      ))
+    );
+    return;
+  }
+  if (url.pathname === '/user-dashboard' && event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request).catch(() => caches.match('/offline-dashboard').then((cached) =>
+        cached || new Response('Offline resident dashboard unavailable', { status: 503 })
+      ))
+    );
+    return;
+  }
+  if (privatePages.has(url.pathname)) {
     return;
   }
 
@@ -98,7 +120,7 @@ self.addEventListener('fetch', (event) => {
       })
       .catch(() => {
         // Network failed (offline) -> serve from cache
-        return caches.match(event.request).then((cachedResponse) => {
+        return caches.match(event.request, { ignoreSearch: true }).then((cachedResponse) => {
           if (cachedResponse) {
             return cachedResponse;
           }

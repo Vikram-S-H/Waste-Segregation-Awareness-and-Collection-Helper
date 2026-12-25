@@ -184,22 +184,74 @@
             margin-top: 4px;
         }
 
-        .kpi-card { transition: transform 160ms ease, box-shadow 160ms ease; }
-        .kpi-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
-        .admin-toolbar { flex-wrap: wrap; }
-        .admin-content > .data-card h3 { line-height: 1.35; }
-        .data-card { border-radius: 14px; }
+        .kpi-card {
+            transition: transform 160ms ease, box-shadow 160ms ease;
+        }
+
+        .kpi-card:hover {
+            transform: translateY(-2px);
+            box-shadow: var(--shadow-md);
+        }
+
+        .admin-toolbar {
+            flex-wrap: wrap;
+        }
+
+        .admin-content>.data-card h3 {
+            line-height: 1.35;
+        }
+
+        .data-card {
+            border-radius: 14px;
+        }
+
         @media (max-width: 720px) {
-            .admin-nav { align-items: flex-start; padding: 14px 16px; }
-            .admin-nav-title { flex-direction: column; align-items: flex-start; gap: 7px; }
-            .admin-header-tools { justify-content: flex-start !important; }
-            .admin-header-tools > a, .admin-header-tools > button, .admin-header-tools form { flex: 1 1 auto; }
-            .admin-header-tools form button { width: 100%; }
-            .admin-content { margin: 20px auto; padding: 0 12px; }
-            .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; }
-            .kpi-card { padding: 16px; }
-            .kpi-value { font-size: 24px; }
-            .data-card { padding: 16px; }
+            .admin-nav {
+                align-items: flex-start;
+                padding: 14px 16px;
+            }
+
+            .admin-nav-title {
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 7px;
+            }
+
+            .admin-header-tools {
+                justify-content: flex-start !important;
+            }
+
+            .admin-header-tools>a,
+            .admin-header-tools>button,
+            .admin-header-tools form {
+                flex: 1 1 auto;
+            }
+
+            .admin-header-tools form button {
+                width: 100%;
+            }
+
+            .admin-content {
+                margin: 20px auto;
+                padding: 0 12px;
+            }
+
+            .kpi-grid {
+                grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+                gap: 12px;
+            }
+
+            .kpi-card {
+                padding: 16px;
+            }
+
+            .kpi-value {
+                font-size: 24px;
+            }
+
+            .data-card {
+                padding: 16px;
+            }
         }
 
         .kpi-title {
@@ -290,306 +342,515 @@
 
     <header class="admin-nav">
         <div class="admin-nav-title">
-            <span class="admin-brand"><img src="{{ url_for('static', filename='icons/waste-recycling.svg') }}" alt=""><span>Waste Helper · Administrator Control Center</span></span>
-            <span class="admin-nav-badge"><span data-i18n="admin_authority">Sole Admin Authority</span>: {{ admin_user }}</span>
+            <span class="admin-brand"><img src="{{ url_for('static', filename='icons/waste-recycling.svg') }}"
+                    alt=""><span>Waste Helper · Administrator Control Center</span></span>
+            <span class="admin-nav-badge"><span data-i18n="admin_authority">Sole Admin Authority</span>: {{ admin_user
+                }}</span>
         </div>
         <div class="admin-header-tools">
-            <a href="/admin/export-csv" class="btn-primary" aria-label="Export CSV report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3"/></svg>Export CSV report</a>
+            <a href="/admin/export-csv" class="btn-primary" aria-label="Export CSV report"><svg viewBox="0 0 24 24"
+                    aria-hidden="true">
+                    <path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3" />
+                </svg>Export CSV report</a>
             <button type="button" id="changePasswordButton" class="btn-primary"
-                aria-label="Change administrator password"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg>Change password</button>
+                aria-label="Change administrator password"><svg viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="4" y="10" width="16" height="11" rx="2" />
+                    <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
+                </svg>Change password</button>
             <form action="/admin/logout" method="POST" style="display: inline; margin: 0;">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                <button type="submit" class="logout-link" aria-label="Sign out of administrator account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></svg>Sign out</button>
+                <button type="submit" class="logout-link" aria-label="Sign out of administrator account"><svg
+                        viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7" />
+                    </svg>Sign out</button>
             </form>
         </div>
     </header>
 
-        <div class="admin-shell">
-            <aside class="admin-sidebar" aria-label="Dashboard navigation">
-                <p class="admin-sidebar-label">Workspace</p>
-                <nav>
-                    <a href="#overview" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="5" rx="1"/><rect x="13" y="10" width="8" height="11" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/></svg>Overview</a>
-                    <a href="#requests"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10l4 4v14H3V3h4Zm9 0v5h5M7 12h10M7 16h10"/></svg>Collection requests</a>
-                    <a href="#analytics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h17M7 15l4-4 3 2 6-7"/></svg>Waste analytics</a>
-                    <a href="#feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H8l-4 4V5Z"/><path d="M8 9h8M8 12h5"/></svg>User feedback</a>
-                    <a href="#audit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.7-2.8 8-7 10-4.2-2-7-5.3-7-10V6l7-3Z"/><path d="M8 12h8M8 15h5"/></svg>Security audit</a>
-                </nav>
-            </aside>
-            <main class="admin-content">
-                <section class="admin-welcome admin-section-anchor" id="overview">
-                    <div><p>Operations overview</p><h1>Collection services</h1></div>
-                    <span>Monitor requests, service activity, and community waste streams.</span>
-                </section>
-        {% with messages = get_flashed_messages(with_categories=true) %}
+    <div class="admin-shell">
+        <aside class="admin-sidebar" aria-label="Dashboard navigation">
+            <p class="admin-sidebar-label">Workspace</p>
+            <nav>
+                <a href="#overview" aria-current="page">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="3" y="3" width="8" height="8" rx="1" />
+                        <rect x="13" y="3" width="8" height="5" rx="1" />
+                        <rect x="13" y="10" width="8" height="11" rx="1" />
+                        <rect x="3" y="13" width="8" height="8" rx="1" />
+                    </svg>
+                    Overview
+                </a>
+
+                <a href="#requests">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M7 3h10l4 4v14H3V3h4Zm9 0v5h5M7 12h10M7 16h10" />
+                    </svg>
+                    Collection requests
+                </a>
+
+                <a href="#bulk-postpone">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <rect x="3" y="4" width="18" height="17" rx="2" />
+                        <path d="M16 2v4M8 2v4M3 10h18M12 13v5M9.5 15.5h5" />
+                    </svg>
+                    Bulk Collection Postponement
+                </a>
+
+                <a href="#analytics">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 19V5M4 19h17M7 15l4-4 3 2 6-7" />
+                    </svg>
+                    Waste analytics
+                </a>
+
+                <a href="#feedback">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 5h16v11H8l-4 4V5Z" />
+                        <path d="M8 9h8M8 12h5" />
+                    </svg>
+                    User feedback
+                </a>
+
+                <a href="#audit">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 3 19 6v5c0 4.7-2.8 8-7 10-4.2-2-7-5.3-7-10V6l7-3Z" />
+                        <path d="M8 12h8M8 15h5" />
+                    </svg>
+                    Security audit
+                </a>
+            </nav>
+
+        </aside>
+        <main class="admin-content">
+            <section class="admin-welcome admin-section-anchor" id="overview">
+                <div>
+                    <p>Operations overview</p>
+                    <h1>Collection services</h1>
+                </div>
+                <span>Monitor requests, service activity, and community waste streams.</span>
+            </section>
+            {% with messages = get_flashed_messages(with_categories=true) %}
             {% for category, message in messages %}
-                <div class="flash-message flash-{{ category }}" role="alert">{{ message }}</div>
+            <div class="flash-message flash-{{ category }}" role="alert">{{ message }}</div>
             {% endfor %}
-        {% endwith %}
+            {% endwith %}
 
-        <!-- KPI Metrics -->
-        <div class="kpi-grid">
-            <div class="kpi-card" style="border-left: 4px solid #0f766e;">
-                <div>
-                    <div class="kpi-title" data-i18n="admin_registered_users">Registered Users</div>
-                    <div class="kpi-value" style="color: #0f766e;">{{ analytics.total_residents }}</div>
+            <!-- KPI Metrics -->
+            <div class="kpi-grid">
+                <div class="kpi-card" style="border-left: 4px solid #0f766e;">
+                    <div>
+                        <div class="kpi-title" data-i18n="admin_registered_users">Registered Users</div>
+                        <div class="kpi-value" style="color: #0f766e;">{{ analytics.total_residents }}</div>
+                    </div>
+                    <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                            <circle cx="10" cy="7" r="4" />
+                            <path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
+                        </svg></div>
                 </div>
-                <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+
+                <div class="kpi-card">
+                    <div>
+                        <div class="kpi-title" data-i18n="admin_total_requests">Total Requests</div>
+                        <div class="kpi-value" style="color: #0f172a;">{{ requests|length }}</div>
+                    </div>
+                    <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 19V5M4 19h17" />
+                            <path d="m7 15 4-4 3 2 6-7" />
+                            <path d="M17 6h3v3" />
+                        </svg></div>
+                </div>
+
+                <div class="kpi-card" style="border-left: 4px solid #f59e0b;">
+                    <div>
+                        <div class="kpi-title" data-i18n="admin_pending_approvals">Pending Approvals</div>
+                        <div class="kpi-value" style="color: #d97706;">{{ pending_count }}</div>
+                    </div>
+                    <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path
+                                d="M6 2h12M6 22h12M7 2v4a5 5 0 0 0 2 4l3 2-3 2a5 5 0 0 0-2 4v4M17 2v4a5 5 0 0 1-2 4l-3 2 3 2a5 5 0 0 1 2 4v4" />
+                        </svg></div>
+                </div>
+
+                <div class="kpi-card" style="border-left: 4px solid #2563eb;">
+                    <div>
+                        <div class="kpi-title" data-i18n="admin_scheduled_approved">Scheduled / Approved</div>
+                        <div class="kpi-value" style="color: #2563eb;">{{ approved_count }}</div>
+                    </div>
+                    <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M3 6h11v12H3zM14 10h4l3 3v5h-7z" />
+                            <circle cx="7.5" cy="19" r="1.5" />
+                            <circle cx="17.5" cy="19" r="1.5" />
+                        </svg></div>
+                </div>
+
+                <div class="kpi-card" style="border-left: 4px solid #16a34a;">
+                    <div>
+                        <div class="kpi-title" data-i18n="admin_completed_pickups">Completed Pickups</div>
+                        <div class="kpi-value" style="color: #16a34a;">{{ completed_count }}</div>
+                    </div>
+                    <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8"
+                            stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M20 11.1V12a8 8 0 1 1-4.75-7.32" />
+                            <path d="m8 11 4 4L21 5" />
+                        </svg></div>
+                </div>
             </div>
 
-            <div class="kpi-card">
-                <div>
-                    <div class="kpi-title" data-i18n="admin_total_requests">Total Requests</div>
-                    <div class="kpi-value" style="color: #0f172a;">{{ requests|length }}</div>
-                </div>
-                <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5M4 19h17"/><path d="m7 15 4-4 3 2 6-7"/><path d="M17 6h3v3"/></svg></div>
-            </div>
+            <!-- Waste Stream Analytics Card -->
+            <div class="data-card admin-section-anchor" id="analytics" style="background: white; margin-bottom: 25px;">
+                <h3><svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M4 19V5M4 19h17M7 15l4-4 3 2 6-7" />
+                    </svg>Community waste stream analytics
+                </h3>
 
-            <div class="kpi-card" style="border-left: 4px solid #f59e0b;">
-                <div>
-                    <div class="kpi-title" data-i18n="admin_pending_approvals">Pending Approvals</div>
-                    <div class="kpi-value" style="color: #d97706;">{{ pending_count }}</div>
-                </div>
-                <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2h12M6 22h12M7 2v4a5 5 0 0 0 2 4l3 2-3 2a5 5 0 0 0-2 4v4M17 2v4a5 5 0 0 1-2 4l-3 2 3 2a5 5 0 0 1 2 4v4"/></svg></div>
-            </div>
+                <div
+                    style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; align-items: center;">
+                    <div>
+                        <div style="font-size: 13px; font-weight: 600; color: #475569; margin-bottom: 8px;"
+                            data-i18n="admin_segregation_ratio">Waste Category Segregation Ratio</div>
 
-            <div class="kpi-card" style="border-left: 4px solid #2563eb;">
-                <div>
-                    <div class="kpi-title" data-i18n="admin_scheduled_approved">Scheduled / Approved</div>
-                    <div class="kpi-value" style="color: #2563eb;">{{ approved_count }}</div>
-                </div>
-                <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h11v12H3zM14 10h4l3 3v5h-7z"/><circle cx="7.5" cy="19" r="1.5"/><circle cx="17.5" cy="19" r="1.5"/></svg></div>
-            </div>
+                        <!-- Multi-color bar -->
+                        <div
+                            style="height: 18px; border-radius: 9px; overflow: hidden; display: flex; background: #e2e8f0; margin-bottom: 12px;">
+                            <div class="analytics-segment analytics-segment--wet"
+                                data-segment-width="{{ analytics.wet_pct }}"
+                                title="Wet Waste: {{ analytics.wet_pct }}%"></div>
+                            <div class="analytics-segment analytics-segment--dry"
+                                data-segment-width="{{ analytics.dry_pct }}"
+                                title="Dry Waste: {{ analytics.dry_pct }}%"></div>
+                            <div class="analytics-segment analytics-segment--hazardous"
+                                data-segment-width="{{ analytics.haz_pct }}"
+                                title="Hazardous Waste: {{ analytics.haz_pct }}%"></div>
+                        </div>
 
-            <div class="kpi-card" style="border-left: 4px solid #16a34a;">
-                <div>
-                    <div class="kpi-title" data-i18n="admin_completed_pickups">Completed Pickups</div>
-                    <div class="kpi-value" style="color: #16a34a;">{{ completed_count }}</div>
-                </div>
-                <div class="kpi-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.1V12a8 8 0 1 1-4.75-7.32"/><path d="m8 11 4 4L21 5"/></svg></div>
-            </div>
-        </div>
-
-        <!-- Waste Stream Analytics Card -->
-        <div class="data-card admin-section-anchor" id="analytics" style="background: white; margin-bottom: 25px;">
-            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h17M7 15l4-4 3 2 6-7"/></svg>Community waste stream analytics
-            </h3>
-
-            <div
-                style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px; align-items: center;">
-                <div>
-                    <div style="font-size: 13px; font-weight: 600; color: #475569; margin-bottom: 8px;" data-i18n="admin_segregation_ratio">Waste Category Segregation Ratio</div>
-
-                    <!-- Multi-color bar -->
-                    <div
-                        style="height: 18px; border-radius: 9px; overflow: hidden; display: flex; background: #e2e8f0; margin-bottom: 12px;">
-                        <div class="analytics-segment analytics-segment--wet" data-segment-width="{{ analytics.wet_pct }}"
-                            title="Wet Waste: {{ analytics.wet_pct }}%"></div>
-                        <div class="analytics-segment analytics-segment--dry" data-segment-width="{{ analytics.dry_pct }}"
-                            title="Dry Waste: {{ analytics.dry_pct }}%"></div>
-                        <div class="analytics-segment analytics-segment--hazardous" data-segment-width="{{ analytics.haz_pct }}"
-                            title="Hazardous Waste: {{ analytics.haz_pct }}%"></div>
+                        <div style="display: flex; gap: 15px; font-size: 12.5px; color: #334155;">
+                            <div><span
+                                    style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #16a34a;"></span>
+                                <span data-i18n="stream_wet">Wet Waste</span>: <strong>{{ analytics.wet_pct }}%</strong>
+                                ({{ analytics.wet_count }})
+                            </div>
+                            <div><span
+                                    style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #2563eb;"></span>
+                                <span data-i18n="stream_dry">Dry Waste</span>: <strong>{{ analytics.dry_pct }}%</strong>
+                                ({{ analytics.dry_count }})
+                            </div>
+                            <div><span
+                                    style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #dc2626;"></span>
+                                <span data-i18n="stream_hazard">Hazardous</span>: <strong>{{ analytics.haz_pct
+                                    }}%</strong> ({{ analytics.haz_count }})
+                            </div>
+                        </div>
                     </div>
 
-                    <div style="display: flex; gap: 15px; font-size: 12.5px; color: #334155;">
-                        <div><span
-                                style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #16a34a;"></span>
-                            <span data-i18n="stream_wet">Wet Waste</span>: <strong>{{ analytics.wet_pct }}%</strong> ({{ analytics.wet_count }})</div>
-                        <div><span
-                                style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #2563eb;"></span>
-                            <span data-i18n="stream_dry">Dry Waste</span>: <strong>{{ analytics.dry_pct }}%</strong> ({{ analytics.dry_count }})</div>
-                        <div><span
-                                style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #dc2626;"></span>
-                            <span data-i18n="stream_hazard">Hazardous</span>: <strong>{{ analytics.haz_pct }}%</strong> ({{ analytics.haz_count }})</div>
-                    </div>
-                </div>
+                    <div style="display: flex; gap: 15px; flex-wrap: wrap;">
+                        <div
+                            style="flex: 1; min-width: 130px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 8px; text-align: center;">
+                            <div style="font-size: 11px; color: #475569; font-weight: 700; text-transform: uppercase;">
+                                <span data-i18n="admin_registered_residents">Registered Residents</span>
+                            </div>
+                            <div style="font-size: 20px; font-weight: 800; color: #0f172a; margin-top: 2px;">{{
+                                analytics.total_residents }}</div>
+                        </div>
 
-                <div style="display: flex; gap: 15px; flex-wrap: wrap;">
-                    <div
-                        style="flex: 1; min-width: 130px; background: #f8fafc; border: 1px solid #e2e8f0; padding: 12px; border-radius: 8px; text-align: center;">
-                        <div style="font-size: 11px; color: #475569; font-weight: 700; text-transform: uppercase;">
-                            <span data-i18n="admin_registered_residents">Registered Residents</span></div>
-                        <div style="font-size: 20px; font-weight: 800; color: #0f172a; margin-top: 2px;">{{
-                            analytics.total_residents }}</div>
-                    </div>
-
-                    <div
-                        style="flex: 1; min-width: 130px; background: #fffbeb; border: 1px solid #fef3c7; padding: 12px; border-radius: 8px; text-align: center;">
-                        <div style="font-size: 11px; color: #92400e; font-weight: 700; text-transform: uppercase;">
-                            <span data-i18n="admin_offline_syncs">Offline Buffer Syncs</span></div>
-                        <div style="font-size: 20px; font-weight: 800; color: #d97706; margin-top: 2px;">{{
-                            analytics.offline_synced_count }}</div>
+                        <div
+                            style="flex: 1; min-width: 130px; background: #fffbeb; border: 1px solid #fef3c7; padding: 12px; border-radius: 8px; text-align: center;">
+                            <div style="font-size: 11px; color: #92400e; font-weight: 700; text-transform: uppercase;">
+                                <span data-i18n="admin_offline_syncs">Offline Buffer Syncs</span>
+                            </div>
+                            <div style="font-size: 20px; font-weight: 800; color: #d97706; margin-top: 2px;">{{
+                                analytics.offline_synced_count }}</div>
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
 
-        <!-- Requests Management Table -->
-        <div class="data-card admin-section-anchor" id="requests">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
-                <h3 style="color: #0f172a; margin: 0;" data-i18n="admin_requests_heading">Community Waste Collection Requests</h3>
-                <span style="font-size: 13px; color: #64748b;" data-i18n="admin_auto_completed">Auto-completed when collection date passes</span>
+            <!-- Requests Management Table -->
+            <div class="data-card admin-section-anchor" id="requests">
+                <div
+                    style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+                    <h3 style="color: #0f172a; margin: 0;" data-i18n="admin_requests_heading">Community Waste Collection
+                        Requests</h3>
+                    <span style="font-size: 13px; color: #64748b;" data-i18n="admin_auto_completed">Auto-completed when
+                        collection date passes</span>
+                </div>
+
+                <div class="admin-toolbar">
+                    <input type="search" id="adminSearchInput" class="admin-filter-input"
+                        placeholder="Search resident, phone, or address..." data-i18n="admin_search"
+                        style="flex:1;min-width:200px;">
+                    <select id="adminStatusFilter" class="admin-filter-input">
+                        <option value="" data-i18n="admin_all_statuses">All Statuses</option>
+                        <option value="Pending">Pending</option>
+                        <option value="Approved">Approved</option>
+                        <option value="Completed">Completed</option>
+                        <option value="Postponed">Postponed</option>
+                    </select>
+                    <select id="adminStreamFilter" class="admin-filter-input">
+                        <option value="" data-i18n="admin_all_streams">All Waste Streams</option>
+                        <option value="Wet Waste">Wet Waste</option>
+                        <option value="Dry Waste">Dry Waste</option>
+                        <option value="Hazardous Waste">Hazardous Waste</option>
+                    </select>
+                </div>
+
+                {% if requests %}
+                <table class="data-table" id="requestsTable">
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th data-i18n="admin_resident">Resident</th>
+                            <th data-i18n="admin_contact">Contact</th>
+                            <th data-i18n="admin_stream">Waste Stream</th>
+                            <th data-i18n="admin_address">Address</th>
+                            <th data-i18n="admin_location">Location</th>
+                            <th data-i18n="admin_pickup_date">Pickup Date</th>
+                            <th data-i18n="admin_notes">Notes</th>
+                            <th data-i18n="admin_sync_source">Sync Source</th>
+                            <th data-i18n="admin_status_actions">Status & Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in requests %}
+                        <tr data-status="{{ item['status']|lower }}" data-stream="{{ item['waste_type']|lower }}">
+                            <td><strong>#{{ item["id"] }}</strong></td>
+                            <td>{{ item["name"] }}</td>
+                            <td>{{ item["phone"] }}</td>
+                            <td><strong>{{ item["waste_type"] }}</strong></td>
+                            <td>{{ item["address"] }}</td>
+                            <td style="min-width:220px;font-size:12px;">
+                                {% if item["latitude"] is not none and item["longitude"] is not none %}
+                                <a href="{{ item['maps_url'] or 'https://www.google.com/maps?q=' + (item['latitude']|string) + ',' + (item['longitude']|string) }}"
+                                    target="_blank" rel="noopener" style="color:#15803d;font-weight:600;"><svg
+                                        class="admin-inline-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
+                                        <circle cx="12" cy="10" r="2.5" />
+                                    </svg>{{ "{0:.5f}".format(item["latitude"]) }}, {{
+                                    "{0:.5f}".format(item["longitude"]) }}</a>
+                                {% if item["location_accuracy"] is not none %}<span style="color:#475569;">(±{{
+                                    item["location_accuracy"]|round|int }}m)</span>{% endif %}
+                                {% if item["formatted_address"] or item["location_label"] %}<div
+                                    style="margin-top:4px;color:#64748b;">{{ item["formatted_address"] or
+                                    item["location_label"] }}</div>{% endif %}
+                                {% elif item["formatted_address"] or item["location_label"] %}
+                                <svg class="admin-inline-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="m3 11 9-8 9 8v10H3z" />
+                                    <path d="M9 21v-7h6v7" />
+                                </svg>{{ item["formatted_address"] or item["location_label"] }}
+                                {% else %}
+                                <svg class="admin-inline-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="m3 11 9-8 9 8v10H3z" />
+                                    <path d="M9 21v-7h6v7" />
+                                </svg><span>Registered address</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div><strong>{{ item["collection_date"] }}</strong></div>
+                                {% if item["scheduled_time"] %}<div style="font-size:11.5px;color:#0f766e;"><svg
+                                        class="admin-inline-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                        <circle cx="12" cy="12" r="9" />
+                                        <path d="M12 7v5l3 2" />
+                                    </svg>{{ item["scheduled_time"] }}</div>{% endif %}
+                                {% if item["previous_date"] %}<div style="font-size:11px;color:#ea580c;">(<span
+                                        data-i18n="admin_previous_date">was</span> {{ item["previous_date"] }})</div>{%
+                                endif %}
+                            </td>
+                            <td style="max-width:180px;font-size:12.5px;">
+                                {{ item["instructions"] or "—" }}
+                                {% if item["postponed_reason"] %}<div
+                                    style="font-size:11px;color:#ea580c;margin-top:3px;"><span
+                                        data-i18n="admin_postponed_label">Postponed:</span> {{ item["postponed_reason"]
+                                    }}</div>{% endif %}
+                            </td>
+                            <td>
+                                {% if item["sync_source"] == 'offline_buffer' %}
+                                <span style="color: #d97706; font-weight: 600; font-size: 11.5px;"><svg
+                                        class="admin-inline-icon" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M13 2 4 14h7l-1 8 10-12h-7l1-8Z" />
+                                    </svg><span>Offline buffer</span></span>
+                                {% else %}
+                                <span style="color: #64748b; font-size: 11.5px;" data-i18n="admin_direct_cloud">Direct
+                                    Cloud</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if item["status"] == 'Pending' %}
+                                <button type="button" class="btn-approve approve-button"
+                                    data-request-id="{{ item['id'] }}"
+                                    data-current-time="{{ item['scheduled_time'] or '' }}">
+                                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="m5 12 4 4L19 6" />
+                                    </svg>Approve request
+                                </button>
+                                {% elif item["status"] == 'Postponed' %}
+                                <span class="badge-status status-postponed">Postponed</span>
+                                {% elif item["status"] == 'Approved' %}
+                                <span class="badge-status status-approved" data-i18n="admin_approved">Approved</span>
+                                {% elif item["status"] == 'Completed' %}
+                                <span class="badge-status status-completed" data-i18n="admin_completed">Completed</span>
+                                {% else %}
+                                <span class="badge-status">{{ item["status"] }}</span>
+                                {% endif %}
+                                {% if item["status"] in ['Pending', 'Approved', 'Postponed'] %}
+                                <button type="button" class="btn-postpone set-time-button"
+                                    data-request-id="{{ item['id'] }}"
+                                    data-current-time="{{ item['scheduled_time'] or '' }}">Set Time</button>
+                                <button type="button" class="btn-postpone postpone-button" data-i18n="admin_postpone"
+                                    data-request-id="{{ item['id'] }}" data-current-date="{{ item['collection_date'] }}"
+                                    data-waste-type="{{ item['waste_type'] }}"
+                                    data-scheduled-time="{{ item['scheduled_time'] or '' }}"><svg viewBox="0 0 24 24"
+                                        aria-hidden="true">
+                                        <circle cx="12" cy="12" r="9" />
+                                        <path d="M12 7v5l3 2" />
+                                    </svg>Postpone</button>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}
+                <p style="text-align: center; color: #94a3b8; padding: 30px;" data-i18n="admin_no_requests">No
+                    collection requests submitted yet.</p>
+                {% endif %}
             </div>
 
-            <div class="admin-toolbar">
-                <input type="search" id="adminSearchInput" class="admin-filter-input" placeholder="Search resident, phone, or address..." data-i18n="admin_search" style="flex:1;min-width:200px;">
-                <select id="adminStatusFilter" class="admin-filter-input">
-                    <option value="" data-i18n="admin_all_statuses">All Statuses</option>
-                    <option value="Pending">Pending</option>
-                    <option value="Approved">Approved</option>
-                    <option value="Completed">Completed</option>
-                    <option value="Postponed">Postponed</option>
-                </select>
-                <select id="adminStreamFilter" class="admin-filter-input">
-                    <option value="" data-i18n="admin_all_streams">All Waste Streams</option>
-                    <option value="Wet Waste">Wet Waste</option>
-                    <option value="Dry Waste">Dry Waste</option>
-                    <option value="Hazardous Waste">Hazardous Waste</option>
-                </select>
-            </div>
+            <!-- Bulk Collection Postponement -->
+            <section class="data-card admin-section-anchor" id="bulk-postpone"
+                style="margin-bottom:22px;padding:18px 20px;">
+                <div
+                    style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+                    <div>
+                        <h3 style="margin:0;color:#0f172a;">Bulk Collection Postponement</h3>
+                        <p style="margin:4px 0 0;color:#64748b;font-size:13px;">Postpone all eligible Pending/Approved
+                            pickups on a date to each waste type's next valid collection day. Requires online
+                            connection.</p>
+                    </div>
+                </div>
+                <form method="POST" action="{{ url_for('portal_admin_bulk_postpone') }}" id="bulkPostponeForm"
+                    style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <div style="min-width:170px;">
+                        <label for="bulkTargetDate"
+                            style="display:block;font-size:12.5px;font-weight:600;color:#334155;margin-bottom:4px;">Collection
+                            Date</label>
+                        <input type="date" id="bulkTargetDate" name="target_date" required
+                            style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;">
+                    </div>
+                    <div style="flex:1;min-width:220px;">
+                        <label for="bulkReason"
+                            style="display:block;font-size:12.5px;font-weight:600;color:#334155;margin-bottom:4px;">Postponement
+                            Reason</label>
+                        <input type="text" id="bulkReason" name="reason" maxlength="250"
+                            placeholder="e.g., Vehicle maintenance, heavy rain, staff shortage"
+                            style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;">
+                    </div>
+                    <button type="button" id="btnPreviewBulk" class="action-btn"
+                        style="padding:9px 14px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1;">Preview
+                        Affected</button>
+                    <button type="submit" id="btnConfirmBulk" class="action-btn"
+                        style="padding:9px 14px;background:#b45309;color:#fff;border:none;" disabled>Confirm Bulk
+                        Postpone</button>
+                </form>
+                <div id="bulkPreviewSummary" style="margin-top:12px;font-size:13px;color:#334155;"></div>
+            </section>
 
-            {% if requests %}
-            <table class="data-table" id="requestsTable">
-                <thead>
-                    <tr>
-                        <th>ID</th><th data-i18n="admin_resident">Resident</th><th data-i18n="admin_contact">Contact</th>
-                        <th data-i18n="admin_stream">Waste Stream</th><th data-i18n="admin_address">Address</th>
-                        <th data-i18n="admin_location">Location</th><th data-i18n="admin_pickup_date">Pickup Date</th>
-                        <th data-i18n="admin_notes">Notes</th><th data-i18n="admin_sync_source">Sync Source</th>
-                        <th data-i18n="admin_status_actions">Status & Actions</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in requests %}
-                    <tr data-status="{{ item['status']|lower }}" data-stream="{{ item['waste_type']|lower }}">
-                        <td><strong>#{{ item["id"] }}</strong></td>
-                        <td>{{ item["name"] }}</td>
-                        <td>{{ item["phone"] }}</td>
-                        <td><strong>{{ item["waste_type"] }}</strong></td>
-                        <td>{{ item["address"] }}</td>
-                        <td style="min-width:220px;font-size:12px;">
-                            {% if item["latitude"] is not none and item["longitude"] is not none %}
-                                <a href="{{ item['maps_url'] or 'https://www.google.com/maps?q=' + (item['latitude']|string) + ',' + (item['longitude']|string) }}" target="_blank" rel="noopener" style="color:#15803d;font-weight:600;"><svg class="admin-inline-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>{{ "{0:.5f}".format(item["latitude"]) }}, {{ "{0:.5f}".format(item["longitude"]) }}</a>
-                                {% if item["location_accuracy"] is not none %}<span style="color:#475569;">(±{{ item["location_accuracy"]|round|int }}m)</span>{% endif %}
-                                {% if item["formatted_address"] or item["location_label"] %}<div style="margin-top:4px;color:#64748b;">{{ item["formatted_address"] or item["location_label"] }}</div>{% endif %}
-                            {% elif item["formatted_address"] or item["location_label"] %}
-                                <svg class="admin-inline-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8v10H3z"/><path d="M9 21v-7h6v7"/></svg>{{ item["formatted_address"] or item["location_label"] }}
-                            {% else %}
-                                <svg class="admin-inline-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-8 9 8v10H3z"/><path d="M9 21v-7h6v7"/></svg><span>Registered address</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            <div><strong>{{ item["collection_date"] }}</strong></div>
-                            {% if item["scheduled_time"] %}<div style="font-size:11.5px;color:#0f766e;"><svg class="admin-inline-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>{{ item["scheduled_time"] }}</div>{% endif %}
-                                   {% if item["previous_date"] %}<div style="font-size:11px;color:#ea580c;">(<span data-i18n="admin_previous_date">was</span> {{ item["previous_date"] }})</div>{% endif %}
-                        </td>
-                        <td style="max-width:180px;font-size:12.5px;">
-                            {{ item["instructions"] or "—" }}
-                            {% if item["postponed_reason"] %}<div style="font-size:11px;color:#ea580c;margin-top:3px;"><span data-i18n="admin_postponed_label">Postponed:</span> {{ item["postponed_reason"] }}</div>{% endif %}
-                        </td>
-                        <td>
-                            {% if item["sync_source"] == 'offline_buffer' %}
-                            <span style="color: #d97706; font-weight: 600; font-size: 11.5px;"><svg class="admin-inline-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 10-12h-7l1-8Z"/></svg><span>Offline buffer</span></span>
-                            {% else %}
-                            <span style="color: #64748b; font-size: 11.5px;" data-i18n="admin_direct_cloud">Direct Cloud</span>
-                            {% endif %}
-                        </td>
-                        <td>
-                            {% if item["status"] == 'Pending' %}
-                            <button type="button" class="btn-approve approve-button"
-                                data-request-id="{{ item['id'] }}" data-current-time="{{ item['scheduled_time'] or '' }}">
-                                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"/></svg>Approve request
-                            </button>
-                            {% elif item["status"] == 'Postponed' %}
-                            <span class="badge-status status-postponed">Postponed</span>
-                            {% elif item["status"] == 'Approved' %}
-                            <span class="badge-status status-approved" data-i18n="admin_approved">Approved</span>
-                            {% elif item["status"] == 'Completed' %}
-                            <span class="badge-status status-completed" data-i18n="admin_completed">Completed</span>
-                            {% else %}
-                            <span class="badge-status">{{ item["status"] }}</span>
-                            {% endif %}
-                            {% if item["status"] in ['Pending', 'Approved', 'Postponed'] %}
-                            <button type="button" class="btn-postpone set-time-button"
-                                data-request-id="{{ item['id'] }}" data-current-time="{{ item['scheduled_time'] or '' }}">Set Time</button>
-                            <button type="button" class="btn-postpone postpone-button" data-i18n="admin_postpone"
-                                data-request-id="{{ item['id'] }}"
-                                data-current-date="{{ item['collection_date'] }}"
-                                data-waste-type="{{ item['waste_type'] }}"
-                                data-scheduled-time="{{ item['scheduled_time'] or '' }}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Postpone</button>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-            {% else %}
-            <p style="text-align: center; color: #94a3b8; padding: 30px;" data-i18n="admin_no_requests">No collection requests submitted yet.</p>
-            {% endif %}
-        </div>
-
-        <!-- Resident feedback and admin replies -->
-        <section class="data-card admin-section-anchor" id="feedback">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
-                <div><h3 style="margin:0;color:#0f172a;">Resident Feedback</h3><p style="margin:5px 0 0;color:#64748b;font-size:13px;">Read reports, notify residents when viewed, and send a response.</p></div>
-                <span style="font-size:13px;color:#64748b;">{{ feedback_list|length }} total</span>
-            </div>
-            {% if feedback_list %}
+            <!-- Resident feedback and admin replies (compact) -->
+            <section class="data-card admin-section-anchor" id="feedback" style="padding:14px 16px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                    <h3 style="margin:0;color:#0f172a;font-size:15.5px;">Resident Feedback</h3>
+                    <span style="font-size:12px;color:#64748b;">{{ feedback_list|length }} total</span>
+                </div>
+                {% if feedback_list %}
+                <div style="display:flex;flex-direction:column;gap:8px;">
                 {% for item in feedback_list %}
-                <article style="border:1px solid #e2e8f0;border-radius:12px;padding:16px;margin:12px 0;background:#fff;">
-                    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                        <div><strong style="font-size:15px;">{{ item['subject'] }}</strong><div style="font-size:12px;color:#64748b;margin-top:4px;">{{ item['user_name'] }} (@{{ item['username'] }}) · {{ item['email'] or 'No email on file' }} · {{ item['created_at'] }}</div></div>
-                        <span style="font-size:12px;color:#475569;background:#f1f5f9;border-radius:20px;padding:5px 10px;height:max-content;">{{ item['category'] }}</span>
+                <article style="border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;background:#fff;max-width:100%;box-sizing:border-box;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;">
+                            <span style="font-size:11px;font-weight:600;color:#334155;background:#f1f5f9;border-radius:12px;padding:2px 8px;white-space:nowrap;">{{ item['category'] }}</span>
+                            <strong style="font-size:13px;color:#0f172a;overflow-wrap:anywhere;">{{ item['subject'] }}</strong>
+                        </div>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:#64748b;">
+                            <span>@{{ item['username'] }}</span>
+                            <span>· {{ item['created_at'] | ist_time }}</span>
+                            {% if item['viewed_at'] %}
+                            <span style="color:#166534;font-weight:700;white-space:nowrap;">✓ Viewed</span>
+                            {% else %}
+                            <span style="color:#b45309;font-weight:600;white-space:nowrap;">Unviewed</span>
+                            {% endif %}
+                        </div>
                     </div>
-                    <p style="white-space:pre-wrap;color:#334155;font-size:13.5px;line-height:1.6;margin:12px 0;">{{ item['message'] }}</p>
-                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-                        {% if item['viewed_at'] %}<span style="font-size:12px;color:#166534;font-weight:700;">✓ Viewed {{ item['viewed_at'] }}</span>
-                        {% else %}
+
+                    <p style="white-space:pre-wrap;overflow-wrap:anywhere;color:#334155;font-size:13px;line-height:1.45;margin:6px 0 6px;">{{ item['message'] }}</p>
+
+                    {% if item['admin_response'] %}
+                    <div style="background:#f8fafc;border-left:3px solid #16a34a;padding:6px 9px;border-radius:4px;margin-bottom:6px;font-size:12px;color:#334155;">
+                        <strong style="color:#166534;font-size:11px;">Reply · {{ item['responded_at'] | ist_time }}:</strong>
+                        <span style="white-space:pre-wrap;overflow-wrap:anywhere;">{{ item['admin_response'] }}</span>
+                    </div>
+                    {% endif %}
+
+                    <div style="display:flex;align-items:flex-start;gap:8px;flex-wrap:wrap;">
+                        {% if not item['viewed_at'] %}
                         <form method="POST" action="/admin/feedback/{{ item['id'] }}/view" style="margin:0;">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                            <button class="btn-postpone" type="submit" style="background:#0f766e;">Mark as Viewed &amp; Notify User</button>
+                            <button class="btn-postpone" type="submit" style="background:#0f766e;padding:4px 10px;font-size:11.5px;">Mark Viewed</button>
                         </form>
                         {% endif %}
+                        <details style="flex:1;min-width:160px;">
+                            <summary style="cursor:pointer;display:inline-block;font-size:11.5px;font-weight:600;color:#15803d;padding:4px 10px;border:1px solid #bbf7d0;border-radius:6px;background:#f0fdf4;list-style:none;">
+                                {{ 'Update Response' if item['admin_response'] else 'Send Response' }}
+                            </summary>
+                            <form method="POST" action="/admin/feedback/{{ item['id'] }}/respond" style="display:grid;gap:6px;margin-top:6px;">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                <textarea id="feedbackResponse{{ item['id'] }}" name="admin_response" rows="2" maxlength="2000" required placeholder="Write a concise response..." style="width:100%;box-sizing:border-box;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;font:inherit;font-size:12.5px;resize:vertical;">{{ item['admin_response'] or '' }}</textarea>
+                                <button type="submit" class="btn-approve" style="justify-self:start;padding:5px 12px;font-size:12px;">{{ 'Update Response' if item['admin_response'] else 'Send Response' }}</button>
+                            </form>
+                        </details>
                     </div>
-                    {% if item['admin_response'] %}<div style="background:#f0fdf4;border:1px solid #bbf7d0;padding:10px 12px;border-radius:8px;margin-bottom:10px;"><strong style="color:#166534;font-size:12px;">Previous response · {{ item['responded_at'] }}</strong><p style="white-space:pre-wrap;margin:5px 0 0;color:#14532d;font-size:13px;">{{ item['admin_response'] }}</p></div>{% endif %}
-                    <form method="POST" action="/admin/feedback/{{ item['id'] }}/respond" style="display:grid;gap:8px;">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                        <label for="feedbackResponse{{ item['id'] }}" style="font-size:12px;font-weight:700;color:#334155;">{{ 'Update response' if item['admin_response'] else 'Write response to resident' }}</label>
-                        <textarea id="feedbackResponse{{ item['id'] }}" name="admin_response" rows="3" maxlength="2000" required placeholder="Write a helpful response..." style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:8px;font:inherit;resize:vertical;">{{ item['admin_response'] or '' }}</textarea>
-                        <button type="submit" class="btn-approve" style="justify-self:start;">Send Response to User</button>
-                    </form>
                 </article>
                 {% endfor %}
-            {% else %}
-                <p style="color:#64748b;text-align:center;padding:24px;">No user feedback has been submitted yet.</p>
-            {% endif %}
-        </section>
+                </div>
+                {% else %}
+                <p style="color:#64748b;text-align:center;padding:12px;margin:0;font-size:13px;">No user feedback has been submitted yet.</p>
+                {% endif %}
+            </section>
 
-        <!-- Security Audit Log Table -->
-        <div class="data-card admin-section-anchor" id="audit">
-            <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 6v5c0 4.7-2.8 8-7 10-4.2-2-7-5.3-7-10V6l7-3Z"/><path d="M8 12h8M8 15h5"/></svg>Security audit · Latest 10 events</h3>
-            <table class="data-table">
-                <thead>
-                    <tr>
-                        <th data-i18n="admin_timestamp">Timestamp</th><th data-i18n="admin_security_event">Security Event</th>
-                        <th data-i18n="admin_user_account">User Account</th><th data-i18n="admin_origin_ip">Origin IP Address</th>
-                        <th data-i18n="admin_details">Details</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for log in security_logs %}
-                    <tr>
-                        <td>{{ log["created_at"] }}</td>
-                        <td><code>{{ log["event_type"] }}</code></td>
-                        <td><strong>{{ log["username"] or "Anonymous" }}</strong></td>
-                        <td>{{ log["ip_address"] }}</td>
-                        <td style="color: #64748b;">{{ log["details"] }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-            </main>
-        </div>
+            <!-- Security Audit Log Table -->
+            <div class="data-card admin-section-anchor" id="audit">
+                <h3><svg viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 3 19 6v5c0 4.7-2.8 8-7 10-4.2-2-7-5.3-7-10V6l7-3Z" />
+                        <path d="M8 12h8M8 15h5" />
+                    </svg>Security audit · Latest 10 events</h3>
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th data-i18n="admin_timestamp">Timestamp</th>
+                            <th data-i18n="admin_security_event">Security Event</th>
+                            <th data-i18n="admin_user_account">User Account</th>
+                            <th data-i18n="admin_origin_ip">Origin IP Address</th>
+                            <th data-i18n="admin_details">Details</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for log in security_logs %}
+                        <tr>
+                            <td>{{ log["created_at"] }}</td>
+                            <td><code>{{ log["event_type"] }}</code></td>
+                            <td><strong>{{ log["username"] or "Anonymous" }}</strong></td>
+                            <td>{{ log["ip_address"] }}</td>
+                            <td style="color: #64748b;">{{ log["details"] }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
 
     <dialog id="approveDialog" class="admin-modal">
         <form action="" method="POST" id="approveForm">
@@ -598,7 +859,8 @@
             <h2>Approve Collection Request</h2>
             <p>Set the pickup time window. The resident will receive an in-app notification and SMS when configured.</p>
             <label for="approveTime">Scheduled pickup time window</label>
-            <input type="text" name="scheduled_time" id="approveTime" maxlength="80" required placeholder="e.g. 7:00 AM - 9:00 AM">
+            <input type="text" name="scheduled_time" id="approveTime" maxlength="80" required
+                placeholder="e.g. 7:00 AM - 9:00 AM">
             <div class="modal-actions">
                 <button type="button" class="modal-cancel" id="cancelApprove">Cancel</button>
                 <button type="submit" class="btn-approve">Approve &amp; Notify</button>
@@ -612,7 +874,8 @@
             <h2>Update Pickup Time</h2>
             <p>The resident will be notified of the revised pickup time.</p>
             <label for="updatedPickupTime">New pickup time window</label>
-            <input type="text" name="scheduled_time" id="updatedPickupTime" maxlength="80" required placeholder="e.g. 8:30 AM - 10:30 AM">
+            <input type="text" name="scheduled_time" id="updatedPickupTime" maxlength="80" required
+                placeholder="e.g. 8:30 AM - 10:30 AM">
             <div class="modal-actions">
                 <button type="button" class="modal-cancel" id="cancelUpdateTime">Cancel</button>
                 <button type="submit" class="btn-approve">Save &amp; Notify</button>
@@ -624,17 +887,20 @@
         <form action="" method="POST" id="postponeForm">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <h2><span data-i18n="admin_postpone_title">Postpone Request</span> <span id="postponeRequestId"></span></h2>
-            <p data-i18n="admin_postpone_help">Choose a later scheduled collection date. The resident will be notified.</p>
+            <p data-i18n="admin_postpone_help">Choose a later scheduled collection date. The resident will be notified.
+            </p>
             <label for="postponeDate" data-i18n="admin_new_date">New collection date</label>
-            <input type="text" name="new_date" id="postponeDate"
-                placeholder="Select an allowed collection date" autocomplete="off" required>
+            <input type="text" name="new_date" id="postponeDate" placeholder="Select an allowed collection date"
+                autocomplete="off" required>
             <label for="postponeTime" data-i18n="admin_collection_time">Collection time</label>
             <input type="text" name="scheduled_time" id="postponeTime" maxlength="80" required>
             <label for="postponeReason" data-i18n="admin_postpone_reason">Reason for postponement</label>
-            <textarea name="reason" id="postponeReason" maxlength="250" placeholder="Optional note for the resident" data-i18n="admin_optional_note"></textarea>
+            <textarea name="reason" id="postponeReason" maxlength="250" placeholder="Optional note for the resident"
+                data-i18n="admin_optional_note"></textarea>
             <div class="modal-actions">
                 <button type="button" class="modal-cancel" id="cancelPostpone" data-i18n="cancel">Cancel</button>
-                <button type="submit" class="btn-approve" data-i18n="admin_confirm_postpone">Confirm Postponement</button>
+                <button type="submit" class="btn-approve" data-i18n="admin_confirm_postpone">Confirm
+                    Postponement</button>
             </div>
         </form>
     </dialog>
@@ -643,13 +909,17 @@
         <form action="/admin/change-password" method="POST">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <h2 data-i18n="admin_password_title">Change Admin Password</h2>
-            <p data-i18n="admin_password_help">Use at least 12 characters with uppercase, lowercase, a number, and a symbol.</p>
+            <p data-i18n="admin_password_help">Use at least 12 characters with uppercase, lowercase, a number, and a
+                symbol.</p>
             <label for="currentAdminPassword" data-i18n="admin_current_password">Current password</label>
-            <input type="password" name="current_password" id="currentAdminPassword" autocomplete="current-password" required>
+            <input type="password" name="current_password" id="currentAdminPassword" autocomplete="current-password"
+                required>
             <label for="newAdminPassword" data-i18n="admin_new_password">New password</label>
-            <input type="password" name="new_password" id="newAdminPassword" minlength="12" maxlength="128" autocomplete="new-password" required>
+            <input type="password" name="new_password" id="newAdminPassword" minlength="12" maxlength="128"
+                autocomplete="new-password" required>
             <label for="confirmAdminPassword" data-i18n="admin_confirm_password">Confirm new password</label>
-            <input type="password" name="confirm_password" id="confirmAdminPassword" minlength="12" maxlength="128" autocomplete="new-password" required>
+            <input type="password" name="confirm_password" id="confirmAdminPassword" minlength="12" maxlength="128"
+                autocomplete="new-password" required>
             <div class="modal-actions">
                 <button type="button" class="modal-cancel" id="cancelPasswordChange" data-i18n="cancel">Cancel</button>
                 <button type="submit" class="btn-approve" data-i18n="admin_save_password">Save New Password</button>
@@ -715,6 +985,72 @@
             } else if (postponeDate) {
                 postponeDate.type = 'date';
             }
+
+            const bulkDateInput = document.getElementById('bulkTargetDate');
+            const bulkPreviewBtn = document.getElementById('btnPreviewBulk');
+            const bulkConfirmBtn = document.getElementById('btnConfirmBulk');
+            const bulkSummary = document.getElementById('bulkPreviewSummary');
+            const bulkForm = document.getElementById('bulkPostponeForm');
+
+            bulkPreviewBtn?.addEventListener('click', async () => {
+                if (!navigator.onLine) {
+                    bulkSummary.textContent = 'Offline: Bulk postponement requires an active online connection.';
+                    bulkConfirmBtn.disabled = true;
+                    return;
+                }
+                const d = bulkDateInput?.value;
+                if (!d) {
+                    bulkSummary.textContent = 'Please select a collection date first.';
+                    return;
+                }
+                bulkSummary.textContent = 'Loading eligible requests...';
+                try {
+                    const res = await fetch(`{{ url_for('portal_admin_bulk_postpone_preview') }}?date=${encodeURIComponent(d)}`);
+                    const data = await res.json();
+                    if (!data.ok || data.count === 0) {
+                        bulkSummary.textContent = data.error || 'No eligible Pending or Approved requests found for this date.';
+                        bulkConfirmBtn.disabled = true;
+                        return;
+                    }
+                    const heading = document.createElement('strong');
+                    heading.textContent = `${data.count} eligible request(s) will be postponed:`;
+                    const list = document.createElement('ul');
+                    list.style.margin = '6px 0 0 18px';
+                    list.style.padding = '0';
+                    data.items.forEach(i => {
+                        const li = document.createElement('li');
+                        li.appendChild(document.createTextNode(`#${i.id} · ${i.name} · `));
+                        const wt = document.createElement('strong');
+                        wt.textContent = i.waste_type;
+                        li.appendChild(wt);
+                        li.appendChild(document.createTextNode(` (${i.status}) → `));
+                        const nd = document.createElement('strong');
+                        nd.textContent = i.new_collection_date;
+                        li.appendChild(nd);
+                        list.appendChild(li);
+                    });
+                    bulkSummary.replaceChildren(heading, list);
+                    bulkConfirmBtn.disabled = false;
+                } catch (e) {
+                    bulkSummary.textContent = 'Could not load preview. Check your connection and try again.';
+                    bulkConfirmBtn.disabled = true;
+                }
+            });
+
+            bulkDateInput?.addEventListener('change', () => {
+                if (bulkConfirmBtn) bulkConfirmBtn.disabled = true;
+            });
+
+            bulkForm?.addEventListener('submit', (e) => {
+                if (!navigator.onLine) {
+                    e.preventDefault();
+                    bulkSummary.textContent = 'Offline: Bulk postponement cannot be queued offline. Reconnect and try again.';
+                    return;
+                }
+                if (!confirm('Are you sure you want to postpone all eligible requests for this date and notify the affected residents?')) {
+                    e.preventDefault();
+                }
+            });
 
             document.getElementById('changePasswordButton')?.addEventListener('click', () => changePasswordDialog.showModal());
             document.getElementById('cancelPasswordChange')?.addEventListener('click', () => changePasswordDialog.close());
